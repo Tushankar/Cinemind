@@ -59,6 +59,18 @@ describe('merging sources', () => {
     expect(aiDocument(mergeTitle(null, tmdb(), NOW))).toBeNull();
   });
 
+  it('sends both summaries once the owner allows TMDB text', () => {
+    setEnvForTests({ ...BASE_ENV, TMDB_AI_USE_PERMITTED: 'true' });
+    try {
+      const sent = aiDocument(mergeTitle(mergeTitle(null, wiki(), NOW), tmdb(), NOW))!;
+      expect(sent).toContain('trail of letters');
+      expect(sent).toMatch(/PROPRIETARY|SECRET/);
+      expect(aiDocument(mergeTitle(null, tmdb(), NOW))).not.toBeNull();
+    } finally {
+      setEnvForTests(BASE_ENV);
+    }
+  });
+
   it('removes every TMDB value at the end of its permitted lifetime', () => {
     const expired = expireTmdb(mergeTitle(mergeTitle(null, wiki(), NOW), tmdb(), NOW))!;
     expect(expired).toMatchObject({ title: 'Open Title', posterPath: null, tagline: '', keywords: ['revenge'], ratings: {} });

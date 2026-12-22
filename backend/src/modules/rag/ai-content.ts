@@ -31,7 +31,9 @@ export function aiView(m: AiSource): AiView | null {
   const genres = allowAll ? m.genres : m.openData?.genres;
   const keywords = allowAll ? m.keywords : m.openData?.keywords;
   if (!f?.title) return null;
-  const summary = (f.overview ?? '').slice(0, 1_500);
+  // TMDB's overview is a short plot line and Wikipedia's a long introduction: together they say more than either.
+  const overviews = [f.overview, m.openData?.fields?.overview].map((x) => x?.trim()).filter(Boolean);
+  const summary = [...new Set(overviews)].join('\n').slice(0, 1_500);
   // Metadata-derived traits are recomputed from permitted text; stored ones may reflect TMDB keywords.
   const traits = [
     ...deriveTraits(keywords ?? [], summary).map((t) => t.key),
