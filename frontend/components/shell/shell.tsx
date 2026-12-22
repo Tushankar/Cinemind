@@ -83,7 +83,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <OfflineIcon aria-hidden size={17} /> You are offline. Reactions cannot be saved until you reconnect.
         </p>
       )}
-      <main id="main" tabIndex={-1} className={cn('outline-none', fullHeight ? '' : 'min-h-[calc(100dvh-var(--header))] pb-[calc(var(--nav-bottom)+2rem)]')}>{children}</main>
+      <main id="main" tabIndex={-1} className={cn('outline-none', fullHeight ? '' : 'min-h-[calc(100dvh-var(--header))]')}>{children}</main>
       {!fullHeight && <Attribution />}
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 px-3 pb-(--bar-gap) md:hidden">
         <div aria-hidden className="edge-bottom" />
@@ -143,10 +143,13 @@ export function Splash() {
   );
 }
 
-/** Wording and logo required by TMDB's terms. JustWatch is credited where viewing options appear. */
+/**
+ * Wording and logo required by TMDB's terms. JustWatch is credited where viewing options appear.
+ * It ends the page, so it alone keeps clear of the floating bar.
+ */
 export function Attribution() {
   return (
-    <footer className="mt-10 border-t border-line-subtle pb-[calc(var(--nav-bottom)+1.5rem)]">
+    <footer className="mt-10 border-t border-line-subtle pb-(--nav-bottom) md:mt-12">
       <div className="page flex flex-wrap items-center gap-x-6 gap-y-3 py-6 text-[length:var(--text-xs)] text-quiet">
         <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" className="shrink-0 rounded-control">
           {/* eslint-disable-next-line @next/next/no-img-element -- a small local SVG needs no optimisation */}

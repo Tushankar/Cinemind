@@ -74,3 +74,24 @@ test.describe('a missing page', () => {
     await expect(page.getByRole('main').or(page.locator('body')).getByRole('link').first()).toBeVisible();
   });
 });
+
+test('pages end without an empty stretch, clear of the bottom bar', async ({ page, viewer }) => {
+  expect(viewer).toBeTruthy();
+  const seen: string[] = [];
+  for (const path of ['/for-you', '/discover', '/explore']) {
+    await page.goto(path);
+    await expect(page.getByRole('main').getByRole('article').or(page.getByRole('main').getByRole('listitem')).first()).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const gap = await page.evaluate(() => {
+      const bottoms = [...document.querySelectorAll('#main a, #main button, #main p, #main img')].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => r.bottom);
+      const credit = document.querySelector('footer')!;
+      const bar = [...document.querySelectorAll('nav[aria-label="Main"]')].map((n) => n.querySelector('ul')!.getBoundingClientRect()).find((r) => r.height > 0 && r.top > innerHeight / 2);
+      return { above: Math.round(credit.getBoundingClientRect().top - Math.max(...bottoms)), below: Math.round((bar?.top ?? innerHeight) - credit.querySelector('p')!.getBoundingClientRect().bottom) };
+    });
+    seen.push(`${path} ${JSON.stringify(gap)}`);
+    expect.soft(gap.above, `${path} above the credit`).toBeLessThanOrEqual(72);
+    expect.soft(gap.below, `${path} below the credit`).toBeGreaterThanOrEqual(8);
+    expect.soft(gap.below, `${path} below the credit`).toBeLessThanOrEqual(48);
+  }
+  console.log(seen.join(' | '));
+});
