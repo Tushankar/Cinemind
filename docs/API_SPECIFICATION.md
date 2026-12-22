@@ -22,6 +22,9 @@ Auth: Bearer JWT access token or HTTP-only `cinemind_access` + `cinemind_refresh
 | `POST` | `/auth/logout` | Revoke active refresh token family and clear cookies. |
 | `GET` | `/auth/me` | Return current user profile + onboarding status + preferences. |
 | `PATCH` | `/auth/me` | Update display name, region, default language, `excludeWatchedByDefault`, exploration ratio. |
+| `GET` | `/auth/options` | Which sign-in methods are set up besides email: `{ google: boolean }`. Public. |
+| `GET` | `/auth/google` | Sends the browser to Google (authorization code flow with PKCE). Optional `next` (a path on this site) and `region`. |
+| `GET` | `/auth/google/callback` | Google returns here. Starts the session and redirects to the app, or to `/login?google=link\|cancelled\|expired\|closed\|failed`. `link` means the email already has a password account: signing in with that password once connects the two. |
 
 ## 3. Movies, Series & Global Discovery (`/movies`, `/series`, `/discover`, `/search`)
 | Method | Path | Description |
@@ -29,7 +32,7 @@ Auth: Bearer JWT access token or HTTP-only `cinemind_access` + `cinemind_refresh
 | `GET` | `/discover` | Curated home feed sections (global highlights, hidden gems, trending with diversity, recent additions). Query: `region`, `language`, `page`. |
 | `GET` | `/discover/explore` | Faceted global explorer. Query: `mediaType` (`all\|movie\|series\|miniseries\|documentary`), `genres`, `countries`, `languages`, `yearFrom`, `yearTo`, `runtimeMax`, `minRating`, `sort` (`relevance\|rating\|newest\|hidden_gems`), `page`, `limit`. |
 | `GET` | `/discover/facets` | Live counts of available genres, origin countries, languages, decades, and story traits in the catalogue (never a hardcoded country whitelist). |
-| `GET` | `/search` | Hybrid catalogue + bounded live TMDB search fallback. Query: `q`, `mediaType`, `language`, `country`, `year`, `page`. |
+| `GET` | `/search` | Catalogue search. `wide=true` (sent when typing pauses with few results) also asks TMDB; `submit=true` asks every source. Query: `q`, `mediaType`, `language`, `country`, `year`, `page`, `wide`, `submit`. |
 | `GET` | `/movies/:id` | Full movie details (`id` accepts Mongo ObjectId or `tmdb:<num>`). Triggers background sync if summary-only/stale. Includes user's watch/watchlist/rating status & distinct `ratings`. |
 | `GET` | `/movies/:id/similar` | Personalized similar movies (embedding + trait + filter ranked). |
 | `GET` | `/series/:id` | Full TV series details including seasons summary and user status. |
@@ -82,6 +85,7 @@ Auth: Bearer JWT access token or HTTP-only `cinemind_access` + `cinemind_refresh
 | `POST` | `/admin/jobs/traits` | Enqueue story-trait enrichment job (`202 Accepted`). |
 | `GET` | `/admin/jobs` | List job queue status, progress counts, and errors. |
 | `GET` | `/admin/jobs/:id` | Poll individual job status. |
+| `GET` | `/admin/ai-usage` | AI calls, tokens and cost per day, purpose and model, with the daily limit. Query: `days` (`1..90`). |
 | `POST` | `/admin/evaluation/run` | Trigger replay evaluation against immutable feedback history. |
 
 ---

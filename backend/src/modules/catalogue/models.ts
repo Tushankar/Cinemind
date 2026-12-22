@@ -100,6 +100,8 @@ export interface MediaDoc extends SourcedFields {
     schemaVersion: number;
   };
   embeddingStatus: { state: 'pending' | 'ready' | 'unavailable' | 'failed'; contentHash: string | null };
+  /** Set while a title is only here because a search or a list of picks showed it. Unused ones are removed. */
+  passingSince?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -185,6 +187,7 @@ function mediaSchema(mediaType: MediaType) {
         type: new Schema({ state: { type: String, default: 'pending' }, contentHash: { type: String, default: null } }, sub),
         default: () => ({}),
       },
+      passingSince: { type: Date, default: null },
     },
     { timestamps: true, minimize: false, collection: mediaType === 'movie' ? 'movies' : 'series' },
   );
@@ -205,6 +208,7 @@ function mediaSchema(mediaType: MediaType) {
   schema.index({ searchTitles: 1 });
   schema.index({ 'embeddingStatus.state': 1 });
   schema.index({ 'provenance.tmdbFetchedAt': 1 });
+  schema.index({ passingSince: 1 }, { partialFilterExpression: { passingSince: { $type: 'date' } } });
   return schema;
 }
 

@@ -1,10 +1,10 @@
 'use client';
 import type { LearningEntryDto, PreferenceChange } from '@shared/contracts';
 import { Button } from '@/components/arc/button/button';
-import { EmptyState } from '@/components/arc/empty-state/empty-state';
 import { FallingIcon, RisingIcon } from '@/components/icons';
 import { ago } from '@/lib/format';
 import { useLearning } from '@/lib/queries';
+import { BesideArtwork, EmptyShelf } from '../media/artwork';
 import { Bone, ErrorState } from '../ui/state';
 
 /** A dated record of every change, with the size of each step in words. */
@@ -12,12 +12,12 @@ export function LearningTab() {
   const { data, error, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } = useLearning();
   if (error && !data) return <ErrorState error={error} retry={() => void refetch()} />;
   if (!data) return <div role="status" aria-label="Loading" className="max-w-[52rem] space-y-5">{Array.from({ length: 5 }, (_, i) => <Bone key={i} className="h-20" />)}</div>;
-  if (!data.items.length) return <EmptyState title="Nothing learned yet" description="Every rating, reaction and choice is written down here, with what it changed." />;
+  if (!data.items.length) return <EmptyShelf from={6} title="Nothing learned yet" description="Every rating, reaction and choice is written down here, with what it changed." />;
   return (
-    <div className="max-w-[52rem]">
+    <BesideArtwork from={6}>
       <ol className="list-none">{data.items.map((e) => <Entry key={e.id} entry={e} />)}</ol>
       {hasNextPage && <Button className="mt-6" variant="secondary" loading={isFetchingNextPage} onClick={() => void fetchNextPage()}>Show earlier</Button>}
-    </div>
+    </BesideArtwork>
   );
 }
 

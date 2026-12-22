@@ -9,6 +9,7 @@ vi.mock('../../src/modules/embeddings/openai.js', () => ({
   generateJson: ai.json,
 }));
 
+import { registerAllJobs } from '../../src/bootstrap.js';
 import { connectDb, disconnectDb } from '../../src/config/db.js';
 import { setEnvForTests } from '../../src/config/env.js';
 import { Movie, Series } from '../../src/modules/catalogue/models.js';
@@ -63,6 +64,7 @@ beforeAll(async () => {
   setEnvForTests({ NODE_ENV: 'test', MONGODB_URI: mongo.getUri(), MONGODB_DB_NAME: 'cinemind_test_live', JWT_SECRET: 'x'.repeat(40), EMBEDDING_DIMENSIONS: String(DIMENSIONS), VECTOR_SEARCH_MODE: 'memory' });
   await connectDb();
   for (const m of MODELS) await (m as typeof Movie).syncIndexes();
+  registerAllJobs();
 });
 afterAll(async () => {
   await disconnectDb();

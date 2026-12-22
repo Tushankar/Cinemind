@@ -6,12 +6,12 @@ import type { FacetDto } from '@shared/contracts';
 import { BottomSheet, BottomSheetClose } from '@/components/arc/bottom-sheet/bottom-sheet';
 import { Button } from '@/components/arc/button/button';
 import { ChipGroup } from '@/components/arc/chip-group/chip-group';
-import { EmptyState } from '@/components/arc/empty-state/empty-state';
 import { MorphSelect } from '@/components/arc/morph-select/morph-select';
 import { CloseIcon, FilterIcon } from '@/components/icons';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { list, languageName, plural } from '@/lib/format';
 import { useExplore, useFacets, useMe, useProfile, type ExploreFilters } from '@/lib/queries';
+import { EmptyShelf } from '../media/artwork';
 import { TitleGrid } from '../media/title-grid';
 import { Segmented } from '../ui/segmented';
 import { Bone, PageHeading } from '../ui/state';
@@ -104,7 +104,7 @@ export function ExploreView() {
           <TitleGrid
             pages={pages}
             media={(m) => m}
-            empty={<EmptyState title="No titles match all of that" description="Every filter has to fit at once. Removing one usually brings plenty back." action={<Button onClick={clear}>Clear filters</Button>} />}
+            empty={<EmptyShelf title="No titles match all of that" description="Every filter has to fit at once. Removing one usually brings plenty back." action={<Button onClick={clear}>Clear filters</Button>} />}
           />
         </div>
       </div>

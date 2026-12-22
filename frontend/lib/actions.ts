@@ -79,7 +79,7 @@ export function useTitleActions() {
         if (before.reaction === reaction) return act(m, { reaction: null }, () => del<FeedbackResultDto>(path(m, 'reaction')), (_r, undo) =>
           toast({ type: 'info', title: 'Reaction removed', action: { label: 'Undo', onClick: undo(() => feedback(m, { eventType: reaction })) } }),
         );
-        return act(m, { reaction, watchStatus: before.watchStatus ?? 'completed' }, () => feedback(m, { eventType: reaction }), (r, undo) =>
+        return act(m, { reaction, watchStatus: before.watchStatus ?? (reaction === 'like' ? 'completed' : null) }, () => feedback(m, { eventType: reaction }), (r, undo) =>
           toast({
             type: 'success',
             title: reaction === 'like' ? `You liked ${m.title}` : `${m.title} was not for you`,

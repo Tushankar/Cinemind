@@ -4,7 +4,7 @@ import type { MediaType } from '../../shared/contracts.js';
 import { clearFacetCache } from '../discovery/service.js';
 import { openaiConfigured } from '../embeddings/openai.js';
 import type { DiscoverQuery } from './providers/types.js';
-import { enforceTmdbLifetime, enrichBacklog, enrichTitle, runImport } from './service.js';
+import { enforceTmdbLifetime, enrichBacklog, enrichTitle, forgetPassing, runImport } from './service.js';
 
 /** A starting spread across film cultures. Not a whitelist: search and later imports accept any country. */
 export const SEED_COUNTRIES = [
@@ -28,7 +28,8 @@ export function importPlan(countries: string[], mediaType: MediaType | undefined
 export function registerIngestionJobs(): void {
   registerJob('enrich_title', IngestionJob, async ({ payload }) => {
     const doc = await enrichTitle(payload.mediaType as MediaType, String(payload.id));
-    if (doc?.embeddingStatus.state === 'pending' && openaiConfigured()) await enqueue('embed_titles', {}, { key: 'all', delayMs: 10_000 });
+    // A title that was only looked at is not worth an embedding.
+    if (doc?.embeddingStatus.state === 'pending' && !doc.passingSince && openaiConfigured()) await enqueue('embed_titles', {}, { key: 'all', delayMs: 10_000 });
     return { found: doc !== null };
   });
 
@@ -51,5 +52,6 @@ export function registerIngestionJobs(): void {
     return r;
   });
 
+  registerJob('forget_passing', IngestionJob, () => forgetPassing());
   registerJob('tmdb_lifetime', IngestionJob, () => enforceTmdbLifetime());
 }

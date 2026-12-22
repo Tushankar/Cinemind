@@ -8,6 +8,7 @@ import { useInstall } from '@/hooks/use-install';
 import { countryName, plural } from '@/lib/format';
 import { useEditMe, useHealth, useMe } from '@/lib/queries';
 import { REGIONS } from '@/lib/region';
+import { BesideArtwork } from '../media/artwork';
 import { LinkButton } from '../ui/link-button';
 import { Segmented } from '../ui/segmented';
 import { Bone, PageHeading } from '../ui/state';
@@ -18,7 +19,7 @@ const SURPRISE = [{ value: '0.05', label: 'Hardly any' }, { value: '0.15', label
 export function SettingsView() {
   const { data: me } = useMe();
   return (
-    <div className="page">
+    <BesideArtwork className="page">
       <PageHeading title="Settings" />
       <div className="max-w-[46rem] divide-y divide-line-subtle">
         {me && <Account me={me} />}
@@ -26,7 +27,7 @@ export function SettingsView() {
         <Install />
         <Service />
       </div>
-    </div>
+    </BesideArtwork>
   );
 }
 

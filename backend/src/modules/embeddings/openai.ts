@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { AppError } from '../../shared/errors.js';
+import { assertWithinBudget, recordUsage } from './usage.js';
 
 let client: { key: string; sdk: OpenAI } | undefined;
 
@@ -34,6 +35,7 @@ export async function embedTexts(texts: string[]): Promise<number[][]> {
   try {
     const { OPENAI_EMBEDDING_MODEL: model, EMBEDDING_DIMENSIONS: dimensions } = env();
     const res = await sdk().embeddings.create({ model, dimensions, input: texts, encoding_format: 'float' });
+    await recordUsage('embeddings', model, res.usage?.prompt_tokens);
     const vectors = [...res.data].sort((a, b) => a.index - b.index).map((d) => d.embedding);
     if (vectors.length !== texts.length || vectors.some((v) => v.length !== dimensions)) {
       throw new AppError('PROVIDER_UNAVAILABLE', 'The AI provider returned embeddings of an unexpected shape.');
@@ -58,6 +60,7 @@ export async function generateJson<T extends z.ZodType>(opts: {
 }): Promise<z.infer<T>> {
   const model = opts.tier === 'fast' ? env().OPENAI_FAST_MODEL : env().OPENAI_MODEL;
   try {
+    await assertWithinBudget();
     const res = await sdk().responses.create({
       model,
       // Everything asked here is short. Thinking for longer doubled the wait and the cost without better answers.
@@ -68,6 +71,8 @@ export async function generateJson<T extends z.ZodType>(opts: {
       store: false,
       text: { format: { type: 'json_schema', name: opts.name, strict: true, schema: z.toJSONSchema(opts.schema) } },
     });
+    const u = res.usage;
+    await recordUsage(opts.name, model, u?.input_tokens, u?.input_tokens_details?.cached_tokens, u?.output_tokens);
     const parsed = opts.schema.safeParse(JSON.parse(res.output_text));
     if (!parsed.success) throw new AppError('PROVIDER_UNAVAILABLE', 'The AI provider returned a reply in the wrong format.');
     return parsed.data;

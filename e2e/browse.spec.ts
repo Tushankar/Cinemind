@@ -46,12 +46,24 @@ test('a title is found by name from anywhere', async ({ page, viewer }) => {
     await page.getByRole('searchbox').or(page.getByRole('combobox')).first().fill('pomegranate');
     await page.getByRole('main').getByRole('link', { name: /Pomegranate/ }).first().click();
   } else {
-    await page.keyboard.press('Control+k');
+    // The shortcut only listens once the page has come to life.
+    await expect(async () => {
+      await page.keyboard.press('Control+k');
+      await expect(page.getByRole('combobox')).toBeVisible({ timeout: 700 });
+    }).toPass();
     await page.getByRole('combobox').fill('pomegranate');
     await expect(page.getByRole('option', { name: /Pomegranate/ })).toBeVisible();
     await page.keyboard.press('Enter');
   }
   await expect(page.getByRole('heading', { level: 1, name: 'Pomegranate' })).toBeVisible();
+});
+
+test('a film that is not in the catalogue turns up by itself while typing', async ({ page, viewer }) => {
+  expect(viewer).toBeTruthy();
+  await page.goto('/search');
+  await page.getByRole('main').getByRole('searchbox').or(page.getByRole('main').getByRole('combobox')).first().fill('edge of tomo');
+  await page.getByRole('main').getByRole('link', { name: /Edge of Tomorrow/ }).first().click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Edge of Tomorrow' })).toBeVisible();
 });
 
 test.describe('a missing page', () => {

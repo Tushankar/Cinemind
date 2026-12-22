@@ -5,6 +5,7 @@ import { ChipGroup } from '@/components/arc/chip-group/chip-group';
 import { MorphSelect } from '@/components/arc/morph-select/morph-select';
 import { useToastStack } from '@/components/arc/toast-stack/toast-stack';
 import { useEditProfile, useFacets, type ProfilePatch } from '@/lib/queries';
+import { BesideArtwork } from '../media/artwork';
 import { ENJOYABLE, PACES } from '../onboarding/story-options';
 import { Segmented } from '../ui/segmented';
 import { Bone, ErrorState } from '../ui/state';
@@ -37,43 +38,45 @@ export function ChoicesTab({ profile }: { profile: TasteProfileDto }) {
 
   if (error && !facets) return <ErrorState error={error} retry={() => void refetch()} />;
   return (
-    <div className="max-w-[58rem] space-y-14">
-      <p aria-live="polite" className="sr-only">{edit.isPending ? 'Saving' : edit.isSuccess ? 'Saved' : ''}</p>
-      {([['language', 'Languages', 'Hide a language and it disappears from every list: films, series, picks and the assistant. Searching for a title by name still finds it.'], ['genre', 'Genres', 'What you enjoy is ranked higher. What you hide is never suggested.'], ['country', 'Countries', 'Where a story comes from, whatever language it is in.']] as const).map(([group, title, note]) => (
-        <Block key={group} title={title} note={note}>{facets ? <Lists group={group} options={facets[LISTS[group]]} profile={profile} save={save} /> : <Bone className="h-40" />}</Block>
-      ))}
-      <Block title="Pace" note="The rhythm you settle into most happily.">
-        <PacePicker hidden={profile.exclusions} value={pace} onChange={(next) => {
-          const was = pace;
-          setPace(next);
-          save({ set: [...(was ? [{ group: 'pacing', key: was, affinity: null }] : []), ...(next ? [{ group: 'pacing', key: next, affinity: STATED }] : [])] }, () => setPace(was));
-        }} />
-      </Block>
-      <Block title="Storytelling" note="What a story does, rather than what it is about.">
-        <ChipGroup className="chips-large" label="Storytelling you enjoy" options={ENJOYABLE} value={traits} onValueChange={(next) => {
-          const was = traits;
-          setTraits(next);
-          save({ set: [...next.filter((k) => !was.includes(k)).map((key) => ({ group: 'trait', key, affinity: STATED })), ...was.filter((k) => !next.includes(k)).map((key) => ({ group: 'trait', key, affinity: null }))] }, () => setTraits(was));
-        }} />
-      </Block>
-      <div className="grid gap-14 sm:grid-cols-2">
-        <Block title="Longest film" note="Longer films are ranked lower, not hidden.">
-          <MorphSelect hideLabel label="Longest film" value={String(max ?? 'any')} items={[{ value: 'any', label: 'Any length' }, ...[...new Set([90, 105, 120, 150, 180, ...(max ? [max] : [])])].sort((a, b) => a - b).map((m) => ({ value: String(m), label: `Up to ${m} minutes` }))]} onValueChange={(v) => {
-            const was = max;
-            const next = v === 'any' ? null : Number(v);
-            setMax(next);
-            save({ runtime: { max: next } }, () => setMax(was));
+    <BesideArtwork from={18}>
+      <div className="max-w-[58rem] space-y-14">
+        <p aria-live="polite" className="sr-only">{edit.isPending ? 'Saving' : edit.isSuccess ? 'Saved' : ''}</p>
+        {([['language', 'Languages', 'Hide a language and it disappears from every list: films, series, picks and the assistant. Searching for a title by name still finds it.'], ['genre', 'Genres', 'What you enjoy is ranked higher. What you hide is never suggested.'], ['country', 'Countries', 'Where a story comes from, whatever language it is in.']] as const).map(([group, title, note]) => (
+          <Block key={group} title={title} note={note}>{facets ? <Lists group={group} options={facets[LISTS[group]]} profile={profile} save={save} /> : <Bone className="h-40" />}</Block>
+        ))}
+        <Block title="Pace" note="The rhythm you settle into most happily.">
+          <PacePicker hidden={profile.exclusions} value={pace} onChange={(next) => {
+            const was = pace;
+            setPace(next);
+            save({ set: [...(was ? [{ group: 'pacing', key: was, affinity: null }] : []), ...(next ? [{ group: 'pacing', key: next, affinity: STATED }] : [])] }, () => setPace(was));
           }} />
         </Block>
-        <Block title="Famous or unknown" note="How far off the beaten track your picks should go.">
-          <Segmented label="Famous or unknown" value={gems} options={[{ value: 'known', label: 'Well known' }, { value: 'mix', label: 'A mix' }, { value: 'gems', label: 'Hidden gems' }]} onChange={(v) => {
-            const was = gems;
-            setGems(v);
-            save({ hiddenGemAffinity: { known: -0.6, mix: 0, gems: 0.7 }[v] ?? 0 }, () => setGems(was));
+        <Block title="Storytelling" note="What a story does, rather than what it is about.">
+          <ChipGroup className="chips-large" label="Storytelling you enjoy" options={ENJOYABLE} value={traits} onValueChange={(next) => {
+            const was = traits;
+            setTraits(next);
+            save({ set: [...next.filter((k) => !was.includes(k)).map((key) => ({ group: 'trait', key, affinity: STATED })), ...was.filter((k) => !next.includes(k)).map((key) => ({ group: 'trait', key, affinity: null }))] }, () => setTraits(was));
           }} />
         </Block>
+        <div className="grid gap-14 sm:grid-cols-2">
+          <Block title="Longest film" note="Longer films are ranked lower, not hidden.">
+            <MorphSelect hideLabel label="Longest film" value={String(max ?? 'any')} items={[{ value: 'any', label: 'Any length' }, ...[...new Set([90, 105, 120, 150, 180, ...(max ? [max] : [])])].sort((a, b) => a - b).map((m) => ({ value: String(m), label: `Up to ${m} minutes` }))]} onValueChange={(v) => {
+              const was = max;
+              const next = v === 'any' ? null : Number(v);
+              setMax(next);
+              save({ runtime: { max: next } }, () => setMax(was));
+            }} />
+          </Block>
+          <Block title="Famous or unknown" note="How far off the beaten track your picks should go.">
+            <Segmented label="Famous or unknown" value={gems} options={[{ value: 'known', label: 'Well known' }, { value: 'mix', label: 'A mix' }, { value: 'gems', label: 'Hidden gems' }]} onChange={(v) => {
+              const was = gems;
+              setGems(v);
+              save({ hiddenGemAffinity: { known: -0.6, mix: 0, gems: 0.7 }[v] ?? 0 }, () => setGems(was));
+            }} />
+          </Block>
+        </div>
       </div>
-    </div>
+    </BesideArtwork>
   );
 }
 

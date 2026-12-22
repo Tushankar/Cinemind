@@ -16,7 +16,9 @@ function light(host: HTMLElement | null, key: string | null) {
 function boxOf(host: HTMLElement, el: HTMLElement) {
   const frame = host.getBoundingClientRect();
   const box = el.getBoundingClientRect();
-  return { w: el.offsetWidth, h: el.offsetHeight, cx: box.left + box.width / 2 - frame.left, cy: box.top + box.height / 2 - frame.top };
+  // A dialog is still growing when its choices are first measured, so positions on screen are turned back into page sizes.
+  const scale = frame.width / host.offsetWidth || 1;
+  return { w: el.offsetWidth, h: el.offsetHeight, cx: (box.left + box.width / 2 - frame.left) / scale, cy: (box.top + box.height / 2 - frame.top) / scale };
 }
 
 interface LiquidProps {

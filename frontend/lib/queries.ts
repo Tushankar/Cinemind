@@ -1,9 +1,10 @@
 'use client';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  AnalyticsDto, AssistantMessageDto, ConversationDto, DiscoverSectionDto, EvaluationDto, FacetsDto, FeedbackEntryDto, HealthDto, HistoryItemDto,
+  AnalyticsDto, AssistantMessageDto, AuthOptionsDto, ConversationDto, DiscoverSectionDto, EvaluationDto, FacetsDto, FeedbackEntryDto, HealthDto, HistoryItemDto,
   LearningEntryDto, MediaCardDto, MediaDetailDto, MediaType, PaceExamplesDto, RecommendationHistoryDto, RecommendationSetDto, SearchResultDto, SeasonDto, TasteProfileDto, UserDto, WatchlistItemDto,
 } from '@shared/contracts';
+import { useDebounced } from '@/hooks/use-debounced';
 import { call, get, newKey, patch, post, query } from './api';
 
 const MINUTE = 60_000;
@@ -16,6 +17,7 @@ export const useEvaluation = (enabled: boolean) => useQuery({ queryKey: ['evalua
 
 /** Poster paths for the sign-in page, which has no account to ask as. */
 export const usePosterWall = () => useQuery({ queryKey: ['posters'], queryFn: ({ signal }) => get<string[]>('/posters', signal), staleTime: Infinity, retry: false });
+export const useAuthOptions = () => useQuery({ queryKey: ['auth-options'], queryFn: ({ signal }) => get<AuthOptionsDto>('/auth/options', signal), staleTime: Infinity, retry: false });
 export const useDiscover = () => useQuery({ queryKey: ['discover'], queryFn: ({ signal }) => get<DiscoverSectionDto[]>('/discover', signal), staleTime: 10 * MINUTE });
 export const useFacets = () => useQuery({ queryKey: ['facets'], queryFn: ({ signal }) => get<FacetsDto>('/discover/facets', signal), staleTime: 10 * MINUTE });
 
@@ -53,18 +55,48 @@ export const useFeedbackLog = () => usePages<FeedbackEntryDto>(['feedback'], (pa
 export const useRecommendationLog = () => usePages<RecommendationHistoryDto>(['recommendation-log'], (page) => `/recommendations/history${query({ page, limit: 10 })}`, 10);
 export const useWatchlist = (params: { mediaType?: string; sort: string }) => useQuery({ queryKey: ['watchlist', params], queryFn: ({ signal }) => get<WatchlistItemDto[]>(`/watchlist${query(params)}`, signal), placeholderData: keepPreviousData });
 
-/** Typing searches the local catalogue. Only a submitted search asks outside sources. */
-export const useSearch = (q: string, mediaType: string, submitted: boolean) =>
+type Reach = 'catalogue' | 'wide' | 'submit';
+const useSearch = (q: string, mediaType: string, reach: Reach, enabled: boolean) =>
   useQuery({
-    queryKey: ['search', q, mediaType, submitted],
-    enabled: q.length > 0,
+    queryKey: ['search', q, mediaType, reach],
+    enabled,
     queryFn: async ({ signal }) => {
-      const r = await call<SearchResultDto>(`/search${query({ q, mediaType, submit: submitted, limit: 36 })}`, { signal });
+      const r = await call<SearchResultDto>(`/search${query({ q, mediaType, ...(reach !== 'catalogue' && { [reach]: true }), limit: 36 })}`, { signal });
       return { ...r.data, total: r.meta?.total ?? r.data.items.length };
     },
     placeholderData: keepPreviousData,
     staleTime: MINUTE,
   });
+
+/** Fewer matches than this and the search goes on beyond the catalogue. */
+const FEW = 12;
+/**
+ * Finds titles by name as someone types. The catalogue answers at once. If it has little to show when the typing
+ * pauses, the search looks further by itself. Submitting asks every source, including the slow ones.
+ */
+export function useFindTitles(text: string, mediaType: string, submitted = '') {
+  const typed = text.trim();
+  const live = submitted !== '' && submitted === typed;
+  const settled = useDebounced(typed, 220);
+  const paused = useDebounced(typed, 600);
+  const q = live ? typed : settled;
+  const near = useSearch(q, mediaType, 'catalogue', q.length > 0);
+  const known = near.data && !near.isPlaceholderData ? near.data : undefined;
+  const goFurther = q.length > 1 && (live || (known !== undefined && known.total < FEW));
+  const far = useSearch(q, mediaType, live ? 'submit' : 'wide', goFurther && paused === q);
+  const found = goFurther && far.data && !far.isPlaceholderData ? far.data : undefined;
+  return {
+    q,
+    live,
+    data: found ?? near.data,
+    /** The titles shown still belong to the previous words. */
+    stale: !found && near.isPlaceholderData,
+    /** More may be on its way. */
+    looking: goFurther && !found && !far.isError,
+    error: near.error,
+    retry: () => void near.refetch(),
+  };
+}
 
 const base = (type: MediaType) => (type === 'movie' ? 'movies' : 'series');
 export const useTitle = (type: MediaType, id: string) =>

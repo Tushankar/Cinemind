@@ -4,7 +4,6 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import type { RecommendationDto } from '@shared/contracts';
 import { Button } from '@/components/arc/button/button';
-import { EmptyState } from '@/components/arc/empty-state/empty-state';
 import { PassIcon } from '@/components/icons';
 import { Stage } from '@/components/motion/stage';
 import { useMediaQuery } from '@/hooks/use-media-query';
@@ -12,6 +11,7 @@ import { useTitleActions } from '@/lib/actions';
 import { countryName, minutes, PACE, titleHref } from '@/lib/format';
 import { useFeed, useHealth, useProfile, useRefreshFeed, type FeedOptions } from '@/lib/queries';
 import { useOpenPicks } from '@/lib/user-state';
+import { EmptyShelf } from './artwork';
 import { LinkButton } from '../ui/link-button';
 import { Bone, ErrorState } from '../ui/state';
 import { FeedControls } from './feed-controls';
@@ -64,7 +64,7 @@ export function ForYouView() {
     return (
       <div className="page">
         {top}
-        <EmptyState
+        <EmptyShelf
           title={data.items.length ? 'You have answered every pick' : 'Nothing left to suggest here'}
           description={data.items.length ? 'Each answer was counted. The next list will use all of them.' : 'Every title that fits has been seen, passed on or hidden. Try another type, or loosen what you hide.'}
           action={data.items.length ? <Button onClick={() => refresh.mutate(true)}>Choose new picks</Button> : <LinkButton href="/taste?tab=choices">Review what is hidden</LinkButton>}

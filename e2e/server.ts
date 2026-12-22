@@ -4,6 +4,7 @@ import { createServer, request } from 'node:http';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { addTitle, startHarness } from '../backend/tests/helpers/app.js';
+import { startFakeGoogle } from '../backend/tests/helpers/google.js';
 import { mediaModel } from '../backend/src/modules/catalogue/models.js';
 import { embedTitles } from '../backend/src/modules/embeddings/service.js';
 import { seedModelConfigs } from '../backend/src/modules/recommendations/config-store.js';
@@ -13,7 +14,8 @@ const PORT = 3100;
 const WEB = 3101;
 
 const h = await startHarness('e2e');
-h.setEnv({ OPENAI_API_KEY: 'stub', ALLOW_PUBLIC_REGISTRATION: 'true', WEB_ORIGIN: `http://localhost:${PORT}` });
+const google = await startFakeGoogle();
+h.setEnv({ ...google.env, OPENAI_API_KEY: 'stub', TMDB_API_READ_ACCESS_TOKEN: 'stub', ALLOW_PUBLIC_REGISTRATION: 'true', WEB_ORIGIN: `http://localhost:${PORT}` });
 await seedModelConfigs();
 const docs = [];
 for (const [i, s] of SAMPLE.entries()) {
@@ -34,6 +36,14 @@ h.outside.ai.viewing_request = ({ message }) => {
     kind: 'find_titles', summary: text.slice(0, 60), mediaTypes: [], genres: /thriller/i.test(text) ? ['thriller'] : [], excludeGenres: [], places, yearFrom: null, yearTo: null, runtimeMax: null,
     pacing: null, traits: [], avoidTraits: [], anchors: [], includeWatched: false, subject: null, remember: [],
   };
+};
+
+/** One film that is not in the sample catalogue, to be found by a live search. */
+h.outside.tmdb = (path, params) => {
+  if (!path.startsWith('/search/')) return { results: [] };
+  const asked = params.get('query')!.toLowerCase();
+  const results = asked.startsWith('edge of') ? [{ id: 137113, media_type: 'movie', title: 'Edge of Tomorrow', release_date: '2014-05-27', original_language: 'en', genre_ids: [28, 878], overview: 'A soldier relives one day.', poster_path: '/p0.jpg', vote_average: 7.6, vote_count: 14000 }] : [];
+  return { results };
 };
 
 const next = createRequire(path.resolve('frontend/package.json')).resolve('next/dist/bin/next');

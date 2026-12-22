@@ -120,7 +120,7 @@ async function extractTraits(m: MediaDoc): Promise<boolean> {
 
 export function registerEmbeddingJobs(): void {
   registerJob('embed_titles', IngestionJob, async ({ progress }) => {
-    const filter = { 'embeddingStatus.state': 'pending' as const };
+    const filter = { 'embeddingStatus.state': 'pending' as const, passingSince: null };
     const total = (await Movie.countDocuments(filter)) + (await Series.countDocuments(filter));
     await progress({ total });
     const sum = { embedded: 0, unchanged: 0, unavailable: 0 };

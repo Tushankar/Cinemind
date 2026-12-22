@@ -16,9 +16,10 @@ import * as discovery from './modules/discovery/service.js';
 import { openaiConfigured } from './modules/embeddings/openai.js';
 import { embedTitles } from './modules/embeddings/service.js';
 import { vectorSearchStatus } from './modules/embeddings/store.js';
+import { usageReport } from './modules/embeddings/usage.js';
 import { FeedbackEvent, type FeedbackEventDoc } from './modules/feedback/model.js';
 import { REACTIONS, recordEvent, retract } from './modules/feedback/service.js';
-import { configuredProviders, needsEnrichment, omdb, tmdb, upsertTitle, wikimedia } from './modules/ingestion/service.js';
+import { bringTitle, configuredProviders, needsEnrichment, omdb, tmdb, upsertTitle, wikimedia } from './modules/ingestion/service.js';
 import { evaluateUser } from './modules/recommendations/evaluation.js';
 import { trainForUser } from './modules/recommendations/jobs.js';
 import { emptyRequest } from './modules/recommendations/engine/types.js';
@@ -29,7 +30,7 @@ import { TasteProfile, TasteSnapshot, type SnapshotDoc } from './modules/taste-p
 import { labelChange, loadProfile, profileDto } from './modules/taste-profile/service.js';
 import type { ProfileEdits } from './modules/taste-profile/learning/types.js';
 import { User, type UserDoc } from './modules/users/model.js';
-import { WatchHistory, type WatchHistoryDoc } from './modules/watch-history/model.js';
+import { WATCHED, WatchHistory, type WatchHistoryDoc } from './modules/watch-history/model.js';
 import { Watchlist, type WatchlistDoc } from './modules/watchlist/model.js';
 import { PACINGS, PREFERENCE_GROUPS, REJECT_REASONS, type EventType } from './shared/constants.js';
 import type { FeedbackEntryDto, HealthDto, HistoryItemDto, JobDto, LearningEntryDto, MediaCardDto, MediaType, RecommendationHistoryDto, SearchResultDto, SeasonDto, WatchlistItemDto } from './shared/contracts.js';
@@ -136,13 +137,15 @@ const searchQuery = z.object({
   year: z.coerce.number().int().min(1870).max(2100).optional(),
   page,
   limit: limit(24),
-  /** Sent when the user submits, not on every keystroke. Only then are outside sources asked. */
+  /** Sent when typing pauses and the catalogue has little to show: also asks the fast outside source. */
+  wide: bool.default(false),
+  /** Sent when the user submits. Every outside source is asked, and the search is kept as context. */
   submit: bool.default(false),
 });
 api.get('/search', limiter(90, 'user'), async (req, res) => {
-  const { submit, ...q } = parse(searchQuery, req.query);
+  const { submit, wide, ...q } = parse(searchQuery, req.query);
   const { userId } = auth(res);
-  const found = submit ? await discovery.search(q) : { ...(await discovery.searchLocal(q)), liveError: null };
+  const found = submit || wide ? await discovery.search(q, !submit) : { ...(await discovery.searchLocal(q)), liveError: null };
   if (submit) {
     const at = new Date();
     // Context only: recorded once per query per day and never learned from.
@@ -165,11 +168,11 @@ async function findTitle(type: MediaType, id: string): Promise<MediaDoc> {
     if (doc) return doc;
     for (const p of configuredProviders()) {
       const title = await p.getTitle(type, { tmdbId: Number(tmdbId) });
-      if (title) return upsertTitle(title);
+      if (title) return upsertTitle(title, new Date(), true);
     }
     throw notFound('Title');
   }
-  const doc = Types.ObjectId.isValid(id) && id.length === 24 ? await Model.findById(id).lean<MediaDoc>() : null;
+  const doc = await bringTitle(type, id);
   if (!doc) throw notFound('Title');
   return doc;
 }
@@ -281,7 +284,6 @@ api.post('/onboarding/complete', async (req, res) => {
   // The first list should already compare titles by meaning, so the picks are embedded now, not by a later job.
   const picks = [...(await mediaLookup([...b.rated, ...b.liked, ...b.disliked].map((t) => ({ mediaType: t.mediaType, mediaId: new Types.ObjectId(t.mediaId) })))).values()];
   if (picks.length && openaiConfigured()) await embedTitles(picks).catch((err: unknown) => logger.warn({ err: err instanceof Error ? err.message : err }, 'Could not embed the onboarding picks'));
-  for (const d of picks.filter((p) => needsEnrichment(p))) await enqueue('enrich_title', { mediaType: d.mediaType, id: String(d._id) }, { key: String(d._id), priority: 10 });
   ok(res, await profileDto(userId));
 });
 
@@ -414,7 +416,7 @@ api.get('/watchlist', async (req, res) => {
 api.post('/watchlist', async (req, res) => {
   const { userId } = auth(res);
   const b = parse(target.extend({ priority: z.enum(['high', 'normal', 'low']).optional(), source: z.enum(['manual', 'assistant', 'for_you']).default('manual') }), req.body);
-  if (!(await mediaModel(b.mediaType).exists({ _id: b.mediaId }))) throw notFound('Title');
+  if (!(await bringTitle(b.mediaType, b.mediaId))) throw notFound('Title');
   const key = { userId, mediaType: b.mediaType, mediaId: b.mediaId };
   const r = await Watchlist.updateOne(key, { $setOnInsert: { source: b.source, addedAt: new Date() }, ...(b.priority && { $set: { priority: b.priority } }) }, { upsert: true });
   // One signal per title, however often it is saved and removed.
@@ -435,7 +437,8 @@ api.get('/history', async (req, res) => {
   const filter = {
     userId,
     ...(q.status && { status: q.status }),
-    ...(q.rated && { $or: [{ latestRating: { $ne: null } }, { latestReaction: { $ne: null } }] }),
+    // Opinions include "not for me". The watched list holds only what was watched.
+    ...(q.rated ? { $or: [{ latestRating: { $ne: null } }, { latestReaction: { $ne: null } }] } : WATCHED),
   } as QueryFilter<WatchHistoryDoc>;
   const [rows, total] = await Promise.all([WatchHistory.find(filter).sort({ lastWatchedAt: -1, _id: 1 }).skip((q.page - 1) * q.limit).limit(q.limit).lean<WatchHistoryDoc[]>(), WatchHistory.countDocuments(filter)]);
   const dto = await cardMap(userId, (await mediaLookup(rows)).values());
@@ -450,7 +453,7 @@ api.post('/history', async (req, res) => {
   const { userId } = auth(res);
   const b = parse(historyBody, req.body);
   const t = { mediaType: b.mediaType, mediaId: b.mediaId };
-  if (!(await mediaModel(b.mediaType).exists({ _id: b.mediaId }))) throw notFound('Title');
+  if (!(await bringTitle(b.mediaType, b.mediaId))) throw notFound('Title');
   const now = new Date();
   const progressPercent = b.status === 'completed' ? 100 : (b.progressPercent ?? (b.status === 'abandoned' ? 30 : 10));
   if (b.status !== 'in_progress') {
@@ -567,6 +570,7 @@ admin.get('/jobs/:id', async (req, res) => {
   if (!job) throw notFound('Job');
   ok(res, jobDto(job));
 });
+admin.get('/ai-usage', async (req, res) => ok(res, await usageReport(parse(z.object({ days: z.coerce.number().int().min(1).max(90).default(30) }), req.query).days)));
 admin.post('/evaluation/run', limiter(6, 'user'), async (_req, res) => {
   const { userId } = auth(res);
   const [evaluation, ranker] = await Promise.all([evaluateUser(userId), trainForUser(userId)]);

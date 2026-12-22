@@ -6,6 +6,7 @@ import { logger } from '../../config/logger.js';
 import { AppError } from '../../shared/errors.js';
 import { sha256 } from '../../utils/misc.js';
 import { User, type UserDoc } from '../users/model.js';
+import type { GoogleIdentity } from './google.js';
 
 const BCRYPT_COST = 12;
 const MAX_SESSIONS = 10;
@@ -50,15 +51,19 @@ async function issue(user: UserDoc, familyId: string = randomUUID()): Promise<Se
   return { user, accessToken: await signAccess(user), refreshToken };
 }
 
+/** The first account becomes the owner. Later ones need registration to be open. */
+async function roleForNewAccount(): Promise<UserDoc['role']> {
+  if ((await User.countDocuments()) === 0) return 'admin';
+  if (env().ALLOW_PUBLIC_REGISTRATION) return 'user';
+  throw new AppError('FORBIDDEN', 'Registration is closed. This CineMind already has an owner.');
+}
+
 export async function register(input: { email: string; password: string; displayName: string; region?: string | undefined }): Promise<Session> {
-  const first = (await User.countDocuments()) === 0;
-  if (!first && !env().ALLOW_PUBLIC_REGISTRATION) {
-    throw new AppError('FORBIDDEN', 'Registration is closed. This CineMind already has an owner.');
-  }
+  const role = await roleForNewAccount();
   const passwordHash = await bcrypt.hash(input.password, BCRYPT_COST);
   try {
     const { email, displayName, region } = input;
-    const user = await User.create({ email, displayName, ...(region && { preferences: { region } }), passwordHash, role: first ? 'admin' : 'user', lastLoginAt: new Date() });
+    const user = await User.create({ email, displayName, ...(region && { preferences: { region } }), passwordHash, role, lastLoginAt: new Date() });
     return await issue(user.toObject());
   } catch (err) {
     if ((err as { code?: number }).code !== 11000) throw err;
@@ -72,12 +77,31 @@ export async function register(input: { email: string; password: string; display
 /** Compared against when the email is unknown, so response time does not reveal which emails exist. */
 const DUMMY_HASH = bcrypt.hashSync(randomUUID(), BCRYPT_COST);
 
-export async function login(email: string, password: string): Promise<Session> {
+/** `link` is a Google account waiting for this password before it may open the same CineMind account. */
+export async function login(email: string, password: string, link?: GoogleIdentity | null): Promise<Session> {
   const user = await User.findOne({ email }).select('+passwordHash').lean<UserDoc>();
   const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !ok) throw new AppError('UNAUTHORIZED', 'Email or password is incorrect.');
-  await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+  await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date(), ...(link?.email === user.email && { googleId: link.googleId }) } });
   return issue(user);
+}
+
+/**
+ * Null means the email already belongs to an account with a password. Nobody proved that address when the account
+ * was made, so joining the two silently would let whoever registered it first share the account with its real owner.
+ */
+export async function loginWithGoogle(who: GoogleIdentity, region?: string): Promise<Session | null> {
+  const known = await User.findOneAndUpdate({ googleId: who.googleId }, { $set: { lastLoginAt: new Date() } }, { returnDocument: 'after' }).lean<UserDoc>();
+  if (known) return issue(known);
+  if (await User.exists({ email: who.email })) return null;
+  const role = await roleForNewAccount();
+  try {
+    const user = await User.create({ ...who, ...(region && { preferences: { region } }), role, lastLoginAt: new Date() });
+    return await issue(user.toObject());
+  } catch (err) {
+    if ((err as { code?: number }).code !== 11000) throw err;
+    return loginWithGoogle(who, region); // someone else got there first; decide again with their account in place
+  }
 }
 
 export async function refresh(token: string | undefined): Promise<Session> {

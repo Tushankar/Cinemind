@@ -8,7 +8,6 @@ import type { AssistantMessageDto, ConversationDto, IntentDto, MemorySuggestionD
 import { GENRES, STORY_TRAITS } from '@shared/constants';
 import { BottomSheet } from '@/components/arc/bottom-sheet/bottom-sheet';
 import { Button } from '@/components/arc/button/button';
-import { EmptyState } from '@/components/arc/empty-state/empty-state';
 import { HoldToConfirm } from '@/components/arc/hold-to-confirm/hold-to-confirm';
 import { useToastStack } from '@/components/arc/toast-stack/toast-stack';
 import { AddIcon, CheckIcon, DeleteIcon, HistoryIcon } from '@/components/icons';
@@ -18,6 +17,7 @@ import { del, newKey, post } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { ago, inCountry, languageName, list, lower, PACE, titleHref } from '@/lib/format';
 import { askAssistant, useConversation, useConversations, useEditProfile, useHealth, useProfile } from '@/lib/queries';
+import { EmptyShelf } from '../media/artwork';
 import { Picks } from '../media/pick';
 import { Bone, ErrorState } from '../ui/state';
 
@@ -66,7 +66,7 @@ export function AssistantView() {
   };
 
   if (health && !health.providers.openai) {
-    return <div className="page grid min-h-[70dvh] place-content-center"><EmptyState title="The assistant is switched off" description="It needs an OpenAI key in the server settings. Your picks, ratings and everything else work without it." /></div>;
+    return <div className="page pt-8 md:pt-12"><EmptyShelf from={20} title="The assistant is switched off" description="It needs an OpenAI key in the server settings. Your picks, ratings and everything else work without it." /></div>;
   }
   return (
     <div className="page grid h-[calc(100dvh-var(--header)-var(--nav-bottom))] grid-rows-[minmax(0,1fr)] gap-10 lg:grid-cols-[15.5rem_minmax(0,1fr)]">
@@ -247,7 +247,7 @@ function Conversations({ current, open }: { current: string | null; open: (id: s
             </li>
           ) : (
             <li key={c.id} className="group relative">
-              <button type="button" aria-current={c.id === current ? 'true' : undefined} onClick={() => open(c.id)} className={cn('w-full rounded-2xl py-2.5 pr-11 pl-3.5 text-left transition-colors hover:bg-(--glass-tint)', c.id === current && 'glass')}>
+              <button type="button" aria-current={c.id === current ? 'true' : undefined} onClick={() => open(c.id)} className={cn('w-full rounded-panel py-2.5 pr-11 pl-3.5 text-left transition-colors hover:bg-(--glass-tint)', c.id === current && 'glass')}>
                 <span dir="auto" className="block truncate text-[length:var(--text-sm)] font-medium">{c.title}</span>
                 <span className="text-[length:var(--text-xs)] text-quiet">{ago(c.updatedAt)}</span>
               </button>

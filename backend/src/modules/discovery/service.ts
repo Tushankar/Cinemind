@@ -320,14 +320,16 @@ function append(local: Awaited<ReturnType<typeof searchLocal>>, found: MediaDoc[
   return { ...local, docs: [...local.docs, ...extra].slice(0, s.limit), total: local.total + extra.length };
 }
 
+/** Fewer matches than this and the metadata providers are asked as well. */
+const FEW = 12;
 /** Local catalogue first, then the metadata providers if it fell short. */
-export async function search(s: SearchQuery): Promise<{ docs: MediaDoc[]; total: number; liveError: string | null }> {
+export async function search(s: SearchQuery, quick = false): Promise<{ docs: MediaDoc[]; total: number; liveError: string | null }> {
   let local = await searchLocal(s);
   let liveError: string | null = null;
   const type = s.mediaType === 'all' ? null : s.mediaType;
-  if (s.page === 1 && normalizeTitle(s.q).length >= 2 && (!local.exact || local.total < 3)) {
+  if (s.page === 1 && normalizeTitle(s.q).length >= 2 && (!local.exact || local.total < FEW)) {
     try {
-      local = append(await searchLocal(s), await liveSearch(s.q, type), s);
+      local = append(await searchLocal(s), await liveSearch(s.q, type, { limit: 20, quick }), s);
     } catch (err) {
       liveError = err instanceof Error ? err.message : 'Live search is unavailable right now.';
     }

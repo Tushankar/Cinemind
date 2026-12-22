@@ -24,6 +24,7 @@ export function labelFor(group: PreferenceGroupName, key: string): string {
   if (group === 'language') return languageLabel(key);
   if (group === 'person') return key;
   if (key === 'slow_burn') return 'Slow burn';
+  if (key === 'moderate') return 'Steady';
   if (key === 'fast_paced') return 'Fast-paced';
   if (key === 'tv_series') return 'TV series';
   return titleCase(key);

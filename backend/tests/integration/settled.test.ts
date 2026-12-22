@@ -38,6 +38,19 @@ describe('titles the viewer is done with', () => {
     }
   });
 
+  it('are not called watched when all the viewer said is "not for me", in setup or later', async () => {
+    const [inSetup, later, loved, both] = await shelf();
+    await me.post('/onboarding/complete', { idempotencyKey: key(), liked: [target(loved)], disliked: [target(inSetup)], genres: [], languages: [], traits: [], pacing: null, exclusions: { genres: [], languages: [] } }).expect(200);
+    for (const m of [later, both]) await me.post('/feedback', { idempotencyKey: key(), eventType: 'dislike', target: target(m) }).expect(201);
+    await watch(both);
+    const list = async (query: string) => ((await me.get(`/history${query}`).expect(200)).body.data as { media: MediaCardDto }[]).map((h) => h.media.title).sort();
+    expect(await list('')).toEqual([loved.title, both.title].sort());
+    expect(await list('?rated=true')).toEqual([inSetup, later, loved, both].map((m) => m.title).sort());
+    expect((await me.get(`/movies/${inSetup.id}`).expect(200)).body.data.user).toMatchObject({ watchStatus: null, reaction: 'dislike' });
+    // Still never suggested, not even when watched titles are welcome.
+    for (const shown of [await forYou(), await forYou('&includeWatched=true'), await explore(), await discover()]) for (const m of [inSetup, later]) expect(shown).not.toContain(m.title);
+  });
+
   it('leave a list that was already made, the moment they are watched', async () => {
     const films = await shelf();
     const before = await forYou();

@@ -32,6 +32,13 @@ export const envSchema = z
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().positive().default(30),
     ALLOW_PUBLIC_REGISTRATION: flag(false),
 
+    /** Both are needed for "Continue with Google". Without them the button is not shown. */
+    GOOGLE_CLIENT_ID: optionalString,
+    GOOGLE_CLIENT_SECRET: optionalString,
+    GOOGLE_AUTH_URL: withDefault('https://accounts.google.com/o/oauth2/v2/auth'),
+    GOOGLE_TOKEN_URL: withDefault('https://oauth2.googleapis.com/token'),
+    GOOGLE_KEYS_URL: withDefault('https://www.googleapis.com/oauth2/v3/certs'),
+
     HTTP_USER_AGENT: withDefault('movie-catalogue-client/1.0'),
     WIKIMEDIA_ENABLED: flag(true),
     /** Defaults to Wikimedia's published allowance: 200 a minute with contact details in the User-Agent, 10 without. */
@@ -49,9 +56,11 @@ export const envSchema = z
 
     OPENAI_API_KEY: optionalString,
     OPENAI_BASE_URL: optionalString,
-    OPENAI_MODEL: withDefault('gpt-5.5'),
+    OPENAI_MODEL: withDefault('gpt-5.4-mini'),
     OPENAI_FAST_MODEL: withDefault('gpt-5.4-mini'),
     OPENAI_EMBEDDING_MODEL: withDefault('text-embedding-3-large'),
+    /** Written AI replies stop for the day once this much is spent. 0 turns the limit off. */
+    AI_DAILY_BUDGET_USD: z.coerce.number().min(0).default(1),
     EMBEDDING_DIMENSIONS: z.coerce.number().int().min(64).max(3072).default(1536),
 
     JOBS_ENABLED: flag(true),

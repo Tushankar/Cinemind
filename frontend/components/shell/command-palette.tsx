@@ -5,10 +5,9 @@ import { Dialog } from 'radix-ui';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { AssistantIcon, DiscoverIcon, ExploreIcon, ForYouIcon, HistoryIcon, LibraryIcon, RatingIcon, SearchIcon, SettingsIcon, TasteIcon, type AppIcon } from '@/components/icons';
 import { EASE_OUT } from '@/components/motion/ease';
-import { useDebounced } from '@/hooks/use-debounced';
 import { cn } from '@/lib/cn';
 import { titleHref } from '@/lib/format';
-import { useSearch } from '@/lib/queries';
+import { useFindTitles } from '@/lib/queries';
 import { recentTitles, type RecentTitle } from '@/lib/session';
 import { GlassPane } from '../glass/pane';
 import { facts } from '../media/media-card';
@@ -82,8 +81,7 @@ function Finder({ close }: { close: () => void }) {
   const [at, setAt] = useState(0);
   const [recent] = useState<RecentTitle[]>(recentTitles);
   const list = useRef<HTMLDivElement>(null);
-  const q = useDebounced(text.trim(), 180);
-  const { data, isPlaceholderData, error } = useSearch(q, 'all', false);
+  const { q, data, stale, looking, error } = useFindTitles(text, 'all');
   const typed = text.trim();
   const words = typed.toLowerCase();
 
@@ -102,7 +100,7 @@ function Finder({ close }: { close: () => void }) {
   ].filter((g) => g.options.length > 0);
   const options = groups.flatMap((g) => g.options);
   const active = Math.min(at, options.length - 1);
-  const searching = typed !== '' && (typed !== q || (!data && !error) || isPlaceholderData);
+  const searching = typed !== '' && (typed !== q || (!data && !error) || stale || (looking && !data?.items.length));
 
   useEffect(() => {
     list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
@@ -148,7 +146,7 @@ function Finder({ close }: { close: () => void }) {
         />
       </div>
       <div ref={list} id={`${uid}-list`} role="listbox" aria-label="Results" aria-busy={searching} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
-        {typed && !titles.length && (searching ? <div className="grid gap-2 p-3">{[0, 1, 2].map((i) => <Bone key={i} className="h-12" />)}</div> : <p className="px-3 py-4 text-[length:var(--text-sm)] text-secondary">{error ? error.message : 'Nothing by that name in the catalogue. The full search also looks further afield.'}</p>)}
+        {typed && !titles.length && (searching ? <div className="grid gap-2 p-3">{[0, 1, 2].map((i) => <Bone key={i} className="h-12" />)}</div> : <p className="px-3 py-4 text-[length:var(--text-sm)] text-secondary">{error ? error.message : 'Nothing found by that name. The full search also asks slower sources.'}</p>)}
         {groups.map((g) => (
           <div key={g.title} role="group" aria-label={g.title} className="pb-1.5">
             <p aria-hidden className="px-3 pt-2 pb-1 text-[length:var(--text-xs)] text-quiet">{g.title}</p>

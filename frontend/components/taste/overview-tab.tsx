@@ -10,21 +10,20 @@ import { Bone, ErrorState } from '../ui/state';
 import { Preferences } from './preferences';
 
 const NONE: AnalyticsDto['films'] = [];
+const NO_SCENES: AnalyticsDto['scenes'] = {};
 
 export function OverviewTab({ profile }: { profile: TasteProfileDto }) {
   const { data, error, refetch } = useAnalytics();
   return (
-    <div className="grid grid-cols-1 gap-x-16 gap-y-14 lg:grid-cols-[minmax(0,1fr)_21rem]">
-      <Preferences profile={profile} films={data?.films ?? NONE} />
-      <div className="space-y-12">
-        {error && !data ? <ErrorState error={error} retry={() => void refetch()} /> : !data ? <div role="status" aria-label="Loading charts" className="space-y-6"><Bone className="h-44" /><Bone className="h-60" /></div> : (
-          <>
-            <RatingChart data={data.ratingDistribution} />
-            <Origins data={data} />
-            <Readiness data={data} />
-          </>
-        )}
-      </div>
+    <div className="space-y-16">
+      <Preferences profile={profile} films={data?.films ?? NONE} scenes={data?.scenes ?? NO_SCENES} />
+      {error && !data ? <ErrorState error={error} retry={() => void refetch()} /> : !data ? <Bone className="h-60" /> : (
+        <div className="grid grid-cols-1 gap-x-16 gap-y-14 lg:grid-cols-3">
+          <RatingChart data={data.ratingDistribution} />
+          <Origins data={data} />
+          <Readiness data={data} />
+        </div>
+      )}
     </div>
   );
 }
@@ -63,11 +62,11 @@ function Origins({ data }: { data: AnalyticsDto }) {
     <section>
       <h2 className="mb-4 text-[length:var(--text-xl)]">What you have seen</h2>
       <Segmented label="Group by" value={by} options={ORIGINS} onChange={setBy} />
-      <ul key={by} className="mt-5 grid list-none gap-4">
+      {/* Set in type rather than drawn as bars: the name grows with the number of titles. */}
+      <ul key={by} className="mt-6 flex list-none flex-wrap items-baseline gap-x-5 gap-y-2">
         {rows.map((r, i) => (
-          <li key={r.key} className="text-[length:var(--text-sm)]">
-            <p className="flex justify-between gap-4"><span className="truncate">{r.label}</span><span className="text-secondary tabular-nums">{r.count}</span></p>
-            <Meter className="mt-2" share={r.count / max} index={i} />
+          <li key={r.key} className="rise leading-tight font-semibold" style={{ '--i': i, fontSize: `${1 + 1.5 * Math.sqrt((r.count - 1) / Math.max(1, max - 1))}rem` } as React.CSSProperties}>
+            {r.label}<span className="ml-1.5 text-[length:var(--text-sm)] font-medium text-accent tabular-nums">{r.count}</span>
           </li>
         ))}
       </ul>

@@ -35,6 +35,16 @@ Candidates are unioned from multiple distinct generators (preserving `sources[]`
 
 ---
 
+### 2.1 Live candidates
+
+The catalogue is kept small on purpose. For each new list, up to 22 questions built from the viewer's taste and request go to TMDB (`live.ts`): loved genres and languages, hidden gems, current titles, and titles related to recent favourites. The answers are ranked in two steps: a first look on the listing, then full details for at most 40 titles, scored beside the saved ones by the same rules. Each step has a time limit of 2 seconds. Late answers are kept in memory for next time, and without TMDB the list comes from the catalogue alone.
+
+Only titles that are shown, opened or found by a search are stored, marked `passingSince`. A daily job removes them after 3 days unless someone reacted to, saved or watched them. Their ids contain the TMDB id, so old links and lists still work.
+
+A live title has no embedding. Its story similarity is taken to be the average of the 25 titles that score most like it on everything else, and only its genres and traits count against it. Titles with an embedding are scored exactly as before. When the viewer reacts to a live title, its open data is fetched and embedded, so its story then teaches the profile.
+
+---
+
 ## 3. Stage B — Hard Filtering
 
 Deterministic elimination respecting explicit constraints (each dropped candidate count is logged for diagnostics):

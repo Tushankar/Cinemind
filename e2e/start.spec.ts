@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, isPhone, PASSWORD, test } from './viewer.js';
+import { expect, fitsWidth, isPhone, PASSWORD, test } from './viewer.js';
 
 test('a new viewer signs up, answers a few questions and gets picks that respect them', async ({ page }) => {
   await page.goto('/register');
@@ -45,6 +45,26 @@ test('a new viewer signs up, answers a few questions and gets picks that respect
   await expect(page.getByRole('button', { name: 'Thriller, enjoyed' })).toBeVisible();
 });
 
+test('someone new can continue with Google, and come straight back in later', async ({ page }) => {
+  const email = `${randomUUID()}@example.org`;
+  const enter = async () => {
+    await page.getByRole('link', { name: 'Continue with Google' }).click();
+    await page.getByLabel('Account').fill(email);
+    await page.getByRole('button', { name: 'Continue' }).click();
+  };
+  await page.goto('/register');
+  await enter();
+  await page.waitForURL('**/onboarding');
+  await expect(page.getByRole('button', { name: 'Start with genres' })).toBeVisible();
+
+  await page.request.patch('/api/v1/auth/me', { data: { onboardingStatus: 'skipped' }, headers: { origin: 'http://localhost:3100' } });
+  await page.context().clearCookies();
+  await page.goto('/login?next=/settings');
+  await enter();
+  await page.waitForURL('**/settings');
+  await expect(page.getByText(email).first()).toBeVisible();
+});
+
 test.describe('signed out', () => {
   test.use({ expectsErrors: true }); // the browser reports every refused request
 
@@ -59,6 +79,25 @@ test.describe('signed out', () => {
     await expect(page.getByRole('alert').filter({ hasText: /password/i })).toBeVisible();
     await page.locator('#password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.waitForURL('**/for-you');
+  });
+
+  test('Google opens an existing account only after its password is given once', async ({ page, viewer }) => {
+    const google = async () => {
+      await page.context().clearCookies();
+      await page.goto('/login');
+      await page.getByRole('link', { name: 'Continue with Google' }).click();
+      await page.getByLabel('Account').fill(viewer.email);
+      await page.getByRole('button', { name: 'Continue' }).click();
+    };
+    await google();
+    await expect(page.getByRole('status').filter({ hasText: 'You already have an account' })).toBeVisible();
+    await fitsWidth(page);
+    await page.getByLabel('Email').fill(viewer.email);
+    await page.locator('#password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.waitForURL('**/for-you');
+    await google();
     await page.waitForURL('**/for-you');
   });
 

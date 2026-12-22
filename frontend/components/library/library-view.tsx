@@ -3,12 +3,12 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { ReactNode } from 'react';
 import type { HistoryItemDto } from '@shared/contracts';
-import { EmptyState } from '@/components/arc/empty-state/empty-state';
 import { MorphSelect } from '@/components/arc/morph-select/morph-select';
 import { cn } from '@/lib/cn';
 import { ago, plural } from '@/lib/format';
 import { useHistory, useWatchlist } from '@/lib/queries';
 import { useUserState } from '@/lib/user-state';
+import { EmptyShelf } from '../media/artwork';
 import { MediaCard } from '../media/media-card';
 import { TitleGrid } from '../media/title-grid';
 import { Liquid } from '../glass/liquid';
@@ -71,7 +71,7 @@ export function WatchlistView() {
       }
     >
       {error && !data ? <ErrorState error={error} retry={() => void refetch()} /> : !data ? <PosterGridSkeleton /> : data.length === 0 ? (
-        <EmptyState title="Nothing saved yet" description="Save anything that catches your eye. It waits here until you have watched it." action={<LinkButton href="/for-you">See your picks</LinkButton>} />
+        <EmptyShelf title="Nothing saved yet" description="Save anything that catches your eye. It waits here until you have watched it." action={<LinkButton href="/for-you">See your picks</LinkButton>} />
       ) : (
         <ul className={cn('poster-grid list-none transition-opacity', isPlaceholderData && 'opacity-50')}>{data.map((w, i) => <li key={w.media.id} className="min-w-0"><MediaCard media={w.media} index={i} priority={i < 6} /></li>)}</ul>
       )}
@@ -90,8 +90,8 @@ export function HistoryView({ rated = false }: { rated?: boolean }) {
         media={(h) => h.media}
         note={(h) => <Note item={h} rated={rated} />}
         empty={rated
-          ? <EmptyState title="No ratings yet" description="Ratings teach CineMind more than anything else. Ten is enough for your picks to change shape." action={<LinkButton href="/taste?tab=teach">Rate some titles</LinkButton>} />
-          : <EmptyState title="Nothing here yet" description="Mark titles as watched and they collect here." action={<LinkButton href="/discover">Find something you know</LinkButton>} />}
+          ? <EmptyShelf from={12} title="No ratings yet" description="Ratings teach CineMind more than anything else. Ten is enough for your picks to change shape." action={<LinkButton href="/taste?tab=teach">Rate some titles</LinkButton>} />
+          : <EmptyShelf from={24} title="Nothing here yet" description="Mark titles as watched and they collect here." action={<LinkButton href="/discover">Find something you know</LinkButton>} />}
       />
     </Library>
   );

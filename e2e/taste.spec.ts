@@ -63,3 +63,27 @@ test('the swipe deck teaches and can be taken back', async ({ page, viewer }) =>
   await expect(deck.getByRole('group', { name: first!, exact: true })).toBeVisible();
   await fitsWidth(page);
 });
+
+test('a learned preference can be opened, locked, turned down, forgotten and brought back', async ({ page, viewer }) => {
+  await viewer.rate('Orchard Summer', 10);
+  await viewer.rate('Cherry Season', 10);
+  await page.goto('/taste');
+  const liked = page.getByRole('list', { name: 'More of this' }).getByRole('button', { name: /^Romance/ });
+  const anywhere = page.getByRole('button', { name: /^Romance/ });
+  const memory = page.getByRole('dialog', { name: 'Romance' });
+  await liked.click();
+  await expect(memory.getByRole('link', { name: 'Orchard Summer' })).toBeVisible();
+  await memory.getByRole('button', { name: 'Lock it as it is' }).click();
+  await expect(memory.getByRole('button', { name: 'Locked' })).toBeVisible();
+  await memory.getByRole('radio', { name: 'Less' }).click();
+  await page.keyboard.press('Escape');
+  await expect(memory).toHaveCount(0);
+  await expect(liked).toHaveCount(0);
+  await page.reload();
+  await expect(anywhere.getByLabel('Locked')).toBeVisible();
+  await anywhere.click();
+  await memory.getByRole('button', { name: 'Forget it' }).click();
+  await expect(anywhere).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(anywhere).toBeVisible();
+});

@@ -1,11 +1,13 @@
 import { Types } from 'mongoose';
 import type { MediaType, RecommendationDto, RecommendationSetDto } from '../../shared/contracts.js';
-import { clamp, mulberry32, seedFrom, sha256 } from '../../utils/misc.js';
+import { clamp, mulberry32, seedFrom, sha256, unique } from '../../utils/misc.js';
 import { toCandidate, toCard } from '../catalogue/mappers.js';
 import { mediaModel, Movie, Series, type MediaDoc } from '../catalogue/models.js';
 import { userStates } from '../catalogue/user-state.js';
 import { vectorCache, vectorSearch, vectorsFor } from '../embeddings/store.js';
 import { FeedbackEvent, type FeedbackEventDoc } from '../feedback/model.js';
+import type { NormalizedTitle } from '../ingestion/providers/types.js';
+import { upsertMany } from '../ingestion/service.js';
 import { explainList, llmExplanations } from '../rag/explain.js';
 import { loadOpinions } from '../rag/personal.js';
 import { effectiveEvents } from '../taste-profile/learning/events.js';
@@ -19,7 +21,8 @@ import { hiddenFor, type FilterSets } from './engine/filter.js';
 import type { LearnedRanker } from './engine/ltr.js';
 import { runPipeline } from './engine/pipeline.js';
 import { fitEnjoyment } from './engine/enjoyment.js';
-import type { RatedTitle, Ranked, RequestConstraints, ScoringContext, ScoringProfile } from './engine/types.js';
+import { asMedia, browseLive, detailsLive, reviveLive } from './live.js';
+import type { EngineCandidate, RatedTitle, Ranked, RequestConstraints, ScoringContext, ScoringProfile } from './engine/types.js';
 import { ModelConfig, RecommendationHistory, type ModelConfigDoc, type RecommendationHistoryDoc, type SlateSource } from './model.js';
 
 const DAY = 86_400_000;
@@ -62,7 +65,7 @@ async function opinions(userId: string) {
   for (const e of live) {
     const id = e.features?.mediaId;
     if (!id) continue;
-    if (e.type === 'dislike') rejected.add(id);
+    if (e.type === 'dislike' || e.liked === false) rejected.add(id);
     if (e.type === 'rejected') {
       if (e.reasons?.includes('not_in_mood')) {
         if (Date.now() - e.occurredAt < MOOD_SKIP_MS) cooldown.add(id);
@@ -174,6 +177,56 @@ async function generateCandidates(profile: ScoringProfile, polarity: Map<string,
   return refs;
 }
 
+const titlesById = async (ids: string[]) => (await Promise.all([Movie, Series].map((M) => M.find({ _id: { $in: ids } }).select('mediaType externalIds').lean<Pick<MediaDoc, 'mediaType' | 'externalIds'>[]>()))).flat();
+
+/**
+ * Titles fitting this taste that are not in the catalogue, straight from TMDB. Those that are stored after all join
+ * `refs` instead, so what the viewer said about them still counts.
+ */
+async function liveCandidates(profile: ScoringProfile, polarity: Map<string, number>, opts: RecommendOptions, now: number) {
+  const loved = [...polarity].filter(([, p]) => p >= 0.5).map(([id]) => id);
+  const day = Math.floor(now / DAY);
+  // Recent favourites, a different few each time.
+  const start = opts.refresh ? Math.floor(now / 1_000) : day;
+  const some = unique([0, 1, 2, 3].flatMap((i) => (loved.length ? [loved[loved.length - 1 - ((start + i) % Math.min(loved.length, 12))]!] : [])));
+  const favourites = opts.anchors?.length ? opts.anchors : opts.mode === 'feed' ? await titlesById(some) : [];
+  return browseLive({
+    profile,
+    request: opts.request,
+    hidden: hiddenFor(profile.exclusions, opts.request),
+    mediaTypes: typesFor(opts.request),
+    near: favourites.flatMap((m) => (m.externalIds.tmdbId ? [{ mediaType: m.mediaType, tmdbId: m.externalIds.tmdbId }] : [])),
+    gemsOnly: opts.hiddenGems ?? false,
+    turn: start,
+  });
+}
+
+type Refs = Map<string, { mediaType: MediaType; sources: string[] }>;
+/** Splits live titles into those already stored, which join `refs`, and the rest. */
+async function notStored<T extends { title: NormalizedTitle; sources: string[] }>(found: T[], refs: Refs): Promise<T[]> {
+  const out: T[] = [];
+  for (const mediaType of ['movie', 'series'] as const) {
+    const mine = found.filter((f) => f.title.mediaType === mediaType);
+    if (!mine.length) continue;
+    const same = (['tmdbId', 'imdbId', 'wikidataId'] as const).map((k): Record<string, unknown> => ({ [`externalIds.${k}`]: { $in: mine.flatMap((f) => f.title.externalIds[k] ?? []) } }));
+    const rows = await mediaModel(mediaType)
+      .find({ $or: same })
+      .select('externalIds')
+      .lean<Pick<MediaDoc, '_id' | 'externalIds'>[]>();
+    for (const f of mine) {
+      const e = f.title.externalIds;
+      const row = rows.find((r) => r.externalIds.tmdbId === e.tmdbId || (e.imdbId && r.externalIds.imdbId === e.imdbId) || (e.wikidataId && r.externalIds.wikidataId === e.wikidataId));
+      if (!row) out.push(f);
+      else {
+        const known = refs.get(String(row._id));
+        if (known) known.sources.push(...f.sources);
+        else refs.set(String(row._id), { mediaType, sources: [...f.sources] });
+      }
+    }
+  }
+  return out;
+}
+
 async function exposure(userId: string) {
   const slates = await RecommendationHistory.find({ userId, source: { $in: ['for_you', 'hidden_gems'] }, createdAt: { $gte: new Date(Date.now() - 14 * DAY) } })
     .sort({ createdAt: -1 })
@@ -221,6 +274,8 @@ function confidenceOf(r: Ranked, profile: ScoringProfile): RecommendationDto['co
 
 async function hydrate(userId: string, slate: RecommendationHistoryDoc, media?: Map<string, MediaDoc>): Promise<RecommendationDto[]> {
   const docs = media ?? (await loadMedia(new Map(slate.items.map((i) => [String(i.mediaId), { mediaType: i.mediaType, sources: [] }]))));
+  const gone = slate.items.map((i) => String(i.mediaId)).filter((id) => !docs.has(id));
+  if (gone.length) (await reviveLive(gone)).forEach((m, id) => docs.set(id, m));
   const states = await userStates(userId, slate.items.map((i) => String(i.mediaId)));
   return slate.items.flatMap((i) => {
     const doc = docs.get(String(i.mediaId));
@@ -242,6 +297,8 @@ export async function slateDto(userId: string, slateId: string): Promise<Recomme
   return slate ? hydrate(userId, slate) : [];
 }
 
+/** Full details are fetched for at most this many live titles per list. */
+const MAX_DETAILED = 40;
 const COLD_START = 0.35;
 /** The share of a saved list that must still be of use for it to be shown again. */
 const WORTH_KEEPING = 0.7;
@@ -274,22 +331,24 @@ export async function recommend(userId: string, opts: RecommendOptions): Promise
     }
   }
 
-  const [refs, saved, shown, stats, ranker] = await Promise.all([
+  const [refs, found, saved, shown, stats, ranker] = await Promise.all([
     generateCandidates(profile, said.polarity, opts, settled),
+    liveCandidates(profile, said.polarity, opts, now),
     // The watchlist already holds these, so a place in a new list is better spent on something else.
     opts.mode === 'feed' ? Watchlist.find({ userId }).select('mediaId').lean() : [],
     exposure(userId),
     explorationStats(userId),
     ModelConfig.findOne({ configKey: rankerKey(userId), isActive: true }).lean<ModelConfigDoc>(),
   ]);
+  let live = await notStored(found, refs);
   const recent = [...said.polarity.keys()].slice(-MAX_RATED);
   const ratedRefs = new Map<string, { mediaType: MediaType; sources: string[] }>();
   const ratedRows = await WatchHistory.find({ userId, mediaId: { $in: recent } }).select('mediaId mediaType').lean();
   ratedRows.forEach((r) => ratedRefs.set(String(r.mediaId), { mediaType: r.mediaType, sources: [] }));
 
   const [media, ratedMedia, commonVector, allVectors] = await Promise.all([loadMedia(refs), loadMedia(ratedRefs), vectorCache.mean(), vectorsFor([...refs.keys(), ...ratedRefs.keys(), ...anchors.map((a) => String(a._id))])]);
-  let candidates = [...media].map(([id, m]) => toCandidate(m, allVectors.get(id), refs.get(id)!.sources));
-  if (opts.hiddenGems) candidates = candidates.filter((c) => c.popularity < 0.6 && c.hasRatings);
+  const usable = (cs: EngineCandidate[]) => (opts.hiddenGems ? cs.filter((c) => c.popularity < 0.6 && c.hasRatings) : cs);
+  const candidates = usable([...media].map(([id, m]) => toCandidate(m, allVectors.get(id), refs.get(id)!.sources)));
   const rated: RatedTitle[] = [...ratedMedia]
     .map(([id, m]) => ({ candidate: toCandidate(m, allVectors.get(id), []), polarity: said.polarity.get(id) ?? 0, weight: said.weight.get(id) ?? 1 }))
     .sort((a, b) => Math.abs(b.polarity) - Math.abs(a.polarity) || (a.candidate.id < b.candidate.id ? -1 : 1));
@@ -313,22 +372,58 @@ export async function recommend(userId: string, opts: RecommendOptions): Promise
     cooldown: new Set([...said.cooldown, ...saved.map((s) => String(s.mediaId)), ...(opts.mode === 'feed' ? shown.ignored : []), ...(skipLatest ? shown.latest(opts.source) : [])]),
     anchors: new Set(anchors.map((a) => String(a._id))),
   });
-  const run = (skipLatest: boolean) =>
+  const run = (skipLatest: boolean, from = candidates, k = opts.limit) =>
     runPipeline({
-      candidates,
+      candidates: from,
       context,
       filters: filters(skipLatest),
       config,
-      k: opts.limit,
+      k,
       ...(opts.diversity !== undefined && { diversity: opts.diversity }),
       exploreRatio: clamp(opts.exploreRatio ?? 0.15, 0, 0.5),
       bucketStats: stats,
       ranker: (ranker?.config as LearnedRanker | undefined) ?? null,
       rng: mulberry32(seedFrom(`${userId}:${version}:${new Date(now).toISOString().slice(0, 10)}:${opts.refresh ? now : ''}`)),
     });
+  if (live.length) {
+    const { countries, runtimeMax } = opts.request;
+    // A first look on what a listing says. TMDB already applied the country and length asked for, which a listing leaves out.
+    const listed = live.map((l) => {
+      const c = toCandidate(asMedia(l.title), undefined, l.sources);
+      return { ...c, countries: c.countries.length ? c.countries : countries, runtimeMinutes: c.runtimeMinutes ?? runtimeMax };
+    });
+    const promising = new Set(run(opts.refresh ?? false, usable(listed), Math.min(MAX_DETAILED, opts.limit * 2 + 6)).items.map((r) => r.candidate.id));
+    const chosen = live.filter((_, i) => promising.has(listed[i]!.id));
+    // Then the real comparison, on full details, beside everything from the catalogue.
+    const details = await detailsLive(chosen.map((l) => ({ mediaType: l.title.mediaType, tmdbId: l.title.externalIds.tmdbId! })));
+    const sourcesOf = new Map(chosen.map((l) => [`${l.title.mediaType}:${l.title.externalIds.tmdbId}`, l.sources]));
+    const late: Refs = new Map();
+    live = await notStored(details.map((title) => ({ title, sources: sourcesOf.get(`${title.mediaType}:${title.externalIds.tmdbId}`) ?? [] })), late);
+    // Full details can reveal that a title is stored under another id. The stored one knows whether it was watched.
+    const more = new Map([...late].filter(([id]) => !media.has(id)));
+    if (more.size) {
+      const vectors = await vectorsFor([...more.keys()]);
+      for (const [id, m] of await loadMedia(more)) {
+        media.set(id, m);
+        candidates.push(...usable([toCandidate(m, vectors.get(id), more.get(id)!.sources)]));
+      }
+    }
+    for (const l of live) {
+      const m = asMedia(l.title);
+      media.set(String(m._id), m);
+      candidates.push(...usable([toCandidate(m, undefined, l.sources)]));
+    }
+  }
   let result = run(opts.refresh ?? false);
   // With a small catalogue, repeating titles beats an empty page.
   if (opts.refresh && result.items.length < opts.limit) result = run(false);
+
+  // Only what is about to be shown is written down, and it is forgotten again if nobody uses it.
+  const picked = new Set(result.items.map((r) => r.candidate.id));
+  if (opts.save !== false) {
+    const { saved: stored } = await upsertMany(live.filter((l) => picked.has(String(asMedia(l.title)._id))).map((l) => l.title), true);
+    stored.forEach((m) => media.set(String(m._id), m));
+  }
 
   const explained = explainList(result.items, profile, enjoyment.because, opts.request, anchors);
   let reply: string | null = null;

@@ -3,7 +3,7 @@ import { AppError } from '../../../shared/errors.js';
 import type { MediaType } from '../../../shared/contracts.js';
 import { HttpClient } from '../../../utils/http.js';
 import type { SeriesInfo, SourcedFields } from '../../catalogue/models.js';
-import { toGenres } from '../normalize.js';
+import { genreSlugs, toGenres } from '../normalize.js';
 import type { DiscoverQuery, ExternalIds, MetadataProvider, NormalizedTitle } from './types.js';
 
 interface Named {
@@ -59,6 +59,27 @@ const GENRE_IDS: Record<number, string> = {
   53: 'Thriller', 10752: 'War', 37: 'Western', 10759: 'Action & Adventure', 10762: 'Kids', 10765: 'Sci-Fi & Fantasy',
   10768: 'War & Politics',
 };
+const SERIES_GENRES = new Set([16, 35, 80, 99, 18, 10751, 9648, 37, 10759, 10762, 10765, 10768]);
+/** TMDB's ids for one of our genres. Films and series use different lists, and some genres exist in only one. */
+const genreIds = (mediaType: MediaType, slug: string): number[] =>
+  Object.entries(GENRE_IDS).filter(([id, label]) => (mediaType === 'movie' ? Number(id) < 10759 : SERIES_GENRES.has(Number(id))) && genreSlugs(label).includes(slug)).map(([id]) => Number(id));
+
+export interface BrowseQuery {
+  mediaType: MediaType;
+  /** Any of these. */
+  genres?: string[];
+  withoutGenres?: string[];
+  language?: string | undefined;
+  /** Any of these. */
+  countries?: string[];
+  yearFrom?: number | null;
+  yearTo?: number | null;
+  runtimeMax?: number | null;
+  /** Best rated, most talked about now, or well rated by few. */
+  order: 'loved' | 'current' | 'gems';
+  page: number;
+}
+
 const KEEP_JOBS = new Set(['Director', 'Screenplay', 'Writer', 'Director of Photography', 'Original Music Composer']);
 const date = (s?: string | null) => (s && !Number.isNaN(Date.parse(s)) ? new Date(s) : null);
 const language = (code?: string) => (code === 'cn' ? 'yue' : (code ?? null));
@@ -66,7 +87,7 @@ const language = (code?: string) => (code === 'cn' ? 'yue' : (code ?? null));
 export class TmdbProvider implements MetadataProvider {
   readonly name = 'tmdb' as const;
   // TMDB's guidance is roughly 40 requests a second and to respect 429.
-  private readonly http = new HttpClient({ name: 'TMDB', concurrency: 8, retries: 5 });
+  private readonly http = new HttpClient({ name: 'TMDB', concurrency: 16, retries: 5 });
 
   isConfigured(): boolean {
     return Boolean(env().TMDB_API_READ_ACCESS_TOKEN || env().TMDB_API_KEY);
@@ -88,6 +109,8 @@ export class TmdbProvider implements MetadataProvider {
     const res = await this.get<{ results: TmdbTitle[] }>(path, { query, include_adult: 'false' });
     return res.results
       .filter((r) => mediaType || r.media_type === 'movie' || r.media_type === 'tv')
+      // Entries nobody has voted on and nobody has given a poster are mostly stubs.
+      .filter((r) => r.poster_path || r.vote_count)
       .slice(0, limit)
       .map((r) => this.toTitle(r, mediaType ?? (r.media_type === 'tv' ? 'series' : 'movie'), 'summary'));
   }
@@ -114,6 +137,37 @@ export class TmdbProvider implements MetadataProvider {
       if (page >= res.total_pages) break;
     }
     return out.slice(0, q.limit);
+  }
+
+  /** One page of titles that fit. Empty when TMDB has no such genre for this type. */
+  async browse(q: BrowseQuery): Promise<NormalizedTitle[]> {
+    const wanted = (q.genres ?? []).flatMap((g) => genreIds(q.mediaType, g));
+    if (q.genres?.length && !wanted.length) return [];
+    const unwanted = (q.withoutGenres ?? []).flatMap((g) => genreIds(q.mediaType, g)).filter((id) => !wanted.includes(id));
+    const released = q.mediaType === 'movie' ? 'primary_release_date' : 'first_air_date';
+    // Outside English few titles gather thousands of votes, so the bar is lower there.
+    const wellKnown = q.language || q.countries?.length ? '60' : '400';
+    const res = await this.get<{ results: TmdbTitle[] }>(`discover/${q.mediaType === 'movie' ? 'movie' : 'tv'}`, {
+      page: String(q.page),
+      include_adult: 'false',
+      sort_by: q.order === 'current' ? 'popularity.desc' : 'vote_average.desc',
+      'vote_count.gte': q.order === 'gems' ? '40' : q.order === 'current' ? '20' : wellKnown,
+      ...(q.order === 'gems' && { 'vote_count.lte': '600' }),
+      ...(wanted.length && { with_genres: wanted.join('|') }),
+      ...(unwanted.length && { without_genres: unwanted.join(',') }),
+      ...(q.language && { with_original_language: q.language === 'yue' ? 'cn' : q.language }),
+      ...(q.countries?.length && { with_origin_country: q.countries.join('|') }),
+      ...(q.yearFrom && { [`${released}.gte`]: `${q.yearFrom}-01-01` }),
+      ...(q.yearTo && { [`${released}.lte`]: `${q.yearTo}-12-31` }),
+      ...(q.runtimeMax && q.mediaType === 'movie' && { 'with_runtime.lte': String(q.runtimeMax) }),
+    });
+    return res.results.map((r) => this.toTitle(r, q.mediaType, 'summary'));
+  }
+
+  /** What people who liked this title also liked. */
+  async related(mediaType: MediaType, tmdbId: number, page = 1): Promise<NormalizedTitle[]> {
+    const res = await this.get<{ results: TmdbTitle[] }>(`${mediaType === 'movie' ? 'movie' : 'tv'}/${tmdbId}/recommendations`, { page: String(page) });
+    return res.results.map((r) => this.toTitle(r, mediaType, 'summary'));
   }
 
   async season(tmdbId: number, seasonNumber: number) {

@@ -174,6 +174,28 @@ describe('scoring', () => {
     expect(near.breakdown.negativeCompatibility).toBeLessThan(far.breakdown.negativeCompatibility);
   });
 
+  it('takes a title without an embedding to be like its peers, and leaves the others exactly as they were', () => {
+    const profile = scoringProfile({ positiveVector: [1, 0, 0], negativeVector: [0, 1, 0] });
+    const ctx = context({ profile });
+    const read = Array.from({ length: 40 }, (_, i) => candidate({ vector: [0.9, 0.1, i / 100] }));
+    const unread = candidate();
+    const alone = scoreAll(read, ctx, cfg);
+    const together = scoreAll([...read, unread], ctx, cfg);
+    expect(together.filter((s) => s.candidate !== unread)).toEqual(alone);
+    const peers = alone.map((s) => s.breakdown.semanticSimilarity);
+    const assumed = together.find((s) => s.candidate === unread)!.breakdown.semanticSimilarity;
+    expect(assumed).toBeGreaterThanOrEqual(Math.min(...peers));
+    expect(assumed).toBeLessThanOrEqual(Math.max(...peers));
+  });
+
+  it('does not hold a missing embedding against a title that shares a disliked genre', () => {
+    const profile = scoringProfile({ positiveVector: [1, 0, 0], negativeVector: [0, 1, 0] });
+    profile.preferences.genre.drama = { affinity: -0.8, confidence: 0.9 };
+    const ctx = context({ profile });
+    const neutral = scoreCandidate(candidate({ vector: [0, 0, 1] }), ctx, cfg).breakdown.negativeCompatibility;
+    expect(scoreCandidate(candidate(), ctx, cfg).breakdown.negativeCompatibility).toBeCloseTo(neutral, 10);
+  });
+
   it('refuses to compare vectors of different sizes', () => {
     const ctx = context({ profile: scoringProfile({ positiveVector: [1, 0] }) });
     expect(() => scoreCandidate(candidate({ vector: [1, 0, 0] }), ctx, cfg)).toThrow(/dimension/i);

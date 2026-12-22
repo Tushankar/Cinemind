@@ -35,7 +35,7 @@ export function TasteView() {
   return (
     <div className="page relative">
       {/* Their own favourites, beside the sentence those favourites wrote. */}
-      {loved.length > 2 && (
+      {tab === 'overview' && loved.length > 2 && (
         <div aria-hidden inert className="fade pointer-events-none absolute top-10 right-(--gutter) hidden lg:flex">
           {loved.map((f, i) => <div key={f.id} className="-ml-10 w-34 rounded-poster shadow-(--shadow-floating) first:ml-0" style={{ zIndex: loved.length - i, rotate: `${(i - (loved.length - 1) / 2) * 3}deg`, translate: `0 ${Math.abs(i - (loved.length - 1) / 2) * 7}px` }}><Poster title={f.title} path={f.posterPath} mediaType={f.mediaType} sizes="136px" /></div>)}
         </div>

@@ -260,7 +260,7 @@ function Titles({ draft, change, titles, error, retry }: StepProps & { titles: M
   const remove = (id: string) => change({ answers: answers.filter((a) => a.id !== id) });
   return (
     <>
-      <Heading title="Which have you loved?">Swipe right for loved, left for not your thing.</Heading>
+      <Heading title="Which have you loved?">Swipe right if you loved it, left only if you dislike it. Not watched it? Tap &ldquo;Not seen&rdquo;, and it changes nothing.</Heading>
       <div className="deck-size grid gap-10 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] md:gap-16">
         {error && !titles ? <ErrorState error={error} retry={retry} /> : titles ? (
           <SwipeDeck

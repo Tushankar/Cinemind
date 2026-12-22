@@ -130,6 +130,10 @@ export interface SearchResultDto {
   liveError: string | null;
 }
 
+/** Ways to sign in that this server has been set up for, besides email and password. */
+export interface AuthOptionsDto {
+  google: boolean;
+}
 export interface UserDto {
   id: string;
   email: string;
@@ -259,9 +263,17 @@ export interface JudgedFilmDto {
   liked: boolean;
   keys: string[];
 }
+/** The still that stands for a preference: from a title the viewer judged where there is one, otherwise from a well-known title like it. */
+export interface SceneDto {
+  title: string;
+  backdropPath: string;
+  yours: boolean;
+}
 export interface AnalyticsDto {
   /** Favourites first. */
   films: JudgedFilmDto[];
+  /** By preference ("trait:plot_twists"). No still is used twice. */
+  scenes: Record<string, SceneDto>;
   ratingDistribution: { rating: number; count: number }[];
   countries: FacetDto[];
   languages: FacetDto[];
@@ -330,6 +342,13 @@ export interface JobDto {
   lastError: string | null;
   createdAt: string;
   finishedAt: string | null;
+}
+export interface AiUsageDto {
+  /** 0 means no limit. */
+  dailyBudgetUsd: number;
+  todayUsd: number;
+  totalUsd: number;
+  rows: { day: string; purpose: string; model: string; calls: number; inputTokens: number; cachedTokens: number; outputTokens: number; costUsd: number }[];
 }
 export interface HealthDto {
   status: 'ok' | 'degraded';

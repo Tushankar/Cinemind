@@ -81,7 +81,9 @@ function negativeCompatibility(c: EngineCandidate, ctx: ScoringContext, cfg: Sco
   if (c.pacing) collect(profile.preferences.pacing, c.pacing, 0.7);
   const traitPenalty = 1 - Math.exp(-1.5 * overlap);
 
-  if (!c.vector || !profile.negativeVector) return traitPenalty;
+  if (!profile.negativeVector) return traitPenalty;
+  // Without an embedding the resemblance is unknown, not proven. Genres and traits count exactly as much as for any title.
+  if (!c.vector) return 0.5 * traitPenalty;
   const toDisliked = rescaleCosine(cosine(c.vector, profile.negativeVector), cfg);
   const toLiked = profile.positiveVector ? rescaleCosine(cosine(c.vector, profile.positiveVector), cfg) : 0;
   // Only the part of the resemblance that is specific to disliked titles counts against it.
@@ -235,12 +237,33 @@ export function scoreCandidate(
   return { candidate: c, score, breakdown };
 }
 
+/** How many of the closest-scoring titles stand in for one whose story has not been read. */
+const PEERS = 25;
+/**
+ * A title fresh from outside has no embedding, so how close its story is cannot be known. A flat middle value would count
+ * against it, because titles that reach this stage are nearly all closer than that. Instead it is taken to be as close as
+ * the titles that score like it on everything else. Titles with an embedding are never changed.
+ */
+function assumeLikePeers(scored: Scored[], weight: number): Scored[] {
+  const rest = (s: Scored) => s.score - weight * s.breakdown.semanticSimilarity;
+  const known = scored.filter((s) => s.candidate.vector).map((s) => ({ rest: rest(s), value: s.breakdown.semanticSimilarity })).sort((a, b) => a.rest - b.rest);
+  if (known.length < PEERS) return scored;
+  return scored.map((s) => {
+    if (s.candidate.vector) return s;
+    const own = rest(s);
+    const at = known.findIndex((k) => k.rest >= own);
+    const from = clamp((at < 0 ? known.length : at) - Math.floor(PEERS / 2), 0, known.length - PEERS);
+    const value = known.slice(from, from + PEERS).reduce((sum, k) => sum + k.value, 0) / PEERS;
+    return { ...s, score: own + weight * value, breakdown: { ...s.breakdown, semanticSimilarity: value } };
+  });
+}
+
 /** Stage C. Ties break on id so the order is reproducible. */
 export function scoreAll(candidates: EngineCandidate[], context: ScoringContext, cfg: ScoringConfig): Scored[] {
   const ctx = context.anchors.length ? { ...context, closeness: closenessTo(context.anchors, candidates, context.commonVector) } : context;
   const weights = weightsFor(ctx, cfg);
   const enjoyment = enjoymentFor(ctx);
-  return candidates
-    .map((c) => scoreCandidate(c, ctx, cfg, weights, enjoyment))
+  const scored = candidates.map((c) => scoreCandidate(c, ctx, cfg, weights, enjoyment));
+  return (ctx.profile.positiveVector ? assumeLikePeers(scored, weights.semanticSimilarity) : scored)
     .sort((a, b) => b.score - a.score || (a.candidate.id < b.candidate.id ? -1 : 1));
 }

@@ -11,7 +11,10 @@ export interface RefreshToken {
 export interface UserDoc {
   _id: Types.ObjectId;
   email: string;
-  passwordHash: string;
+  /** Missing for someone who has only ever signed in with Google. */
+  passwordHash?: string;
+  /** Google's permanent id for the account. Their email can change, this cannot. */
+  googleId?: string;
   displayName: string;
   role: 'user' | 'admin';
   onboardingStatus: UserDto['onboardingStatus'];
@@ -22,7 +25,8 @@ export interface UserDoc {
 const schema = new Schema<UserDoc>(
   {
     email: { type: String, required: true, lowercase: true, trim: true },
-    passwordHash: { type: String, required: true, select: false },
+    passwordHash: { type: String, select: false },
+    googleId: { type: String, select: false },
     displayName: { type: String, required: true },
     role: { type: String, enum: ['user', 'admin'], default: 'user' },
     onboardingStatus: { type: String, enum: ['not_started', 'in_progress', 'completed', 'skipped'], default: 'not_started' },
@@ -48,6 +52,7 @@ const schema = new Schema<UserDoc>(
   { timestamps: true, collection: 'users' },
 );
 schema.index({ email: 1 }, { unique: true });
+schema.index({ googleId: 1 }, { unique: true, partialFilterExpression: { googleId: { $type: 'string' } } });
 schema.index({ 'refreshTokens.tokenHash': 1 });
 // Enforces a single owner even if two first registrations race.
 schema.index({ role: 1 }, { unique: true, partialFilterExpression: { role: 'admin' }, name: 'single_owner' });

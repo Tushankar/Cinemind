@@ -9,6 +9,7 @@ import { clamp } from '../../utils/misc.js';
 import { toFeatures } from '../catalogue/mappers.js';
 import { mediaModel, type MediaDoc } from '../catalogue/models.js';
 import { generateJson, openaiConfigured } from '../embeddings/openai.js';
+import { bringTitle, needsEnrichment } from '../ingestion/service.js';
 import { aiView } from '../rag/ai-content.js';
 import { RecommendationHistory, type Outcome } from '../recommendations/model.js';
 import { effectiveEvents } from '../taste-profile/learning/events.js';
@@ -64,6 +65,9 @@ async function attributeToSlates(userId: string, event: FeedbackEventDoc): Promi
   );
 }
 
+/** Seeing or opening a title says too little to store it for good or to spend an embedding on it. */
+export const NOT_AN_OPINION: EventType[] = ['rec_clicked', 'rec_ignored', 'search_query'];
+
 /** An onboarding pick is a like or dislike of a title already seen, so later reactions replace it. */
 export const REACTIONS: EventType[] = ['like', 'dislike', 'onboarding_seed'];
 
@@ -73,15 +77,15 @@ export async function syncTitleState(userId: string, target: { mediaType: MediaT
   const effective = effectiveEvents(events.map(toRawEvent));
   const rating = effective.findLast((e) => e.type === 'rating');
   const reaction = effective.findLast((e) => REACTIONS.includes(e.type));
-  const seen = effective.some((e) => e.type === 'rejected' && e.reasons?.includes('already_seen'));
+  const said = effective.some((e) => e.type === 'rejected' && e.reasons?.includes('already_seen'));
   const key = { userId, mediaType: target.mediaType, mediaId: target.mediaId };
   const latest = { latestRating: rating?.rating ?? null, latestReaction: reaction ? (reaction.type === 'dislike' || reaction.liked === false ? 'dislike' : 'like') : null } as const;
 
-  if (rating || reaction || seen) {
+  if (rating || reaction || said) {
     const at = new Date(Math.max(rating?.occurredAt ?? 0, reaction?.occurredAt ?? 0) || Date.now());
     await WatchHistory.updateOne(
       key,
-      { $set: latest, $setOnInsert: { status: 'completed', implied: true, progressPercent: 100, watchCount: 1, lastWatchedAt: at } },
+      { $set: { ...latest, seen: said || Boolean(rating) || latest.latestReaction === 'like' }, $setOnInsert: { status: 'completed', implied: true, progressPercent: 100, watchCount: 1, lastWatchedAt: at } },
       { upsert: true },
     );
   } else {
@@ -139,7 +143,7 @@ export async function recordEvent(userId: string, input: EventInput): Promise<Fe
 
     let media: MediaDoc | null = null;
     if (input.target) {
-      media = await mediaModel(input.target.mediaType).findById(input.target.mediaId).lean<MediaDoc>();
+      media = await bringTitle(input.target.mediaType, input.target.mediaId);
       if (!media) throw notFound('Title');
     }
 
@@ -191,6 +195,11 @@ export async function recordEvent(userId: string, input: EventInput): Promise<Fe
     if (event.target) {
       await syncTitleState(userId, event.target);
       await attributeToSlates(userId, event);
+    }
+    if (media && !NOT_AN_OPINION.includes(event.eventType) && (media.passingSince || needsEnrichment(media))) {
+      // Now worth keeping. Its story is fetched too, so the profile learns from what it is about, not only from its genres.
+      await mediaModel(media.mediaType).updateOne({ _id: media._id }, { $set: { passingSince: null } });
+      await enqueue('enrich_title', { mediaType: media.mediaType, id: String(media._id) }, { key: String(media._id), priority: 10 });
     }
     if (event.eventType === 'written_feedback' && openaiConfigured()) {
       await enqueue('extract_written_feedback', { eventId: String(event._id) }, { key: String(event._id) });

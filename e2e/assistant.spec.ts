@@ -8,10 +8,10 @@ test('answers from the catalogue, shows how it read the request, and keeps the c
   await box.press('Enter');
   const log = page.getByRole('log');
   await expect(log.getByText('Looked for: thriller and from South Korea.')).toBeVisible();
-  const picks = log.getByRole('article');
-  await expect(picks.filter({ hasText: 'The Ninth Witness' })).toHaveCount(1);
+  const offered = log.getByRole('article').getByRole('heading');
+  await expect(offered.filter({ hasText: 'The Ninth Witness' })).toHaveCount(1);
   // Already rated, so already seen. It may be named as a reason, never offered.
-  await expect(picks.filter({ hasText: 'Harbour of Rain' })).toHaveCount(0);
+  await expect(offered.filter({ hasText: 'Harbour of Rain' })).toHaveCount(0);
 
   await box.fill('same, but not Korean');
   await box.press('Enter');

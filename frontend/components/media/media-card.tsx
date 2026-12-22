@@ -6,6 +6,7 @@ import { MoreIcon, RatingIcon, SaveIcon } from '@/components/icons';
 import { DislikeGlyph, LikeGlyph, SaveGlyph } from '@/components/motion/glyphs';
 import { Tilt } from '@/components/motion/tilt';
 import { useTitleActions } from '@/lib/actions';
+import { cn } from '@/lib/cn';
 import { languageName, titleHref } from '@/lib/format';
 import { useUserState } from '@/lib/user-state';
 import { Poster } from './poster';
@@ -20,12 +21,14 @@ interface MediaCardProps {
   suggested?: boolean;
   /** For narrow grids: artwork and title only. */
   compact?: boolean;
+  /** Lays the card on its side: the title and this text stand in one column next to the poster. */
+  beside?: ReactNode;
   children?: ReactNode;
 }
 
 export const facts = (m: Pick<MediaCardDto, 'year' | 'language' | 'mediaType'>) => [m.year, m.language && languageName(m.language), m.mediaType === 'series' && 'series'].filter(Boolean).join(', ');
 
-export function MediaCard({ media, priority = false, sizes, index = 0, suggested = false, compact = false, children }: MediaCardProps) {
+export function MediaCard({ media, priority = false, sizes, index = 0, suggested = false, compact = false, beside, children }: MediaCardProps) {
   const state = useUserState(media);
   const actions = useTitleActions();
   const openQuick = useQuickActions();
@@ -33,7 +36,7 @@ export function MediaCard({ media, priority = false, sizes, index = 0, suggested
   const [chosen, setChosen] = useState(false);
   const poster = <Poster title={media.title} path={media.posterPath} mediaType={media.mediaType} priority={priority} {...(sizes && { sizes })} />;
   return (
-    <article className="rise group relative min-w-0" style={{ '--i': Math.min(index, 8) } as React.CSSProperties}>
+    <article className={cn('rise group relative min-w-0', beside && 'grid grid-cols-[7.5rem_minmax(0,1fr)] items-start gap-x-4')} style={{ '--i': Math.min(index, 8) } as React.CSSProperties}>
       <div className="relative">
         <Tilt>
         <Link
@@ -72,10 +75,11 @@ export function MediaCard({ media, priority = false, sizes, index = 0, suggested
           <CardButton label={`Rate ${media.title} and more`} onClick={() => openQuick(media, { suggested })}><MoreIcon size={20} weight="bold" /></CardButton>
         </div>}
       </div>
-      <div className="mt-2.5 flex items-start gap-1">
+      <div className={cn('flex items-start gap-1', !beside && 'mt-2.5')}>
         <div className="min-w-0 flex-1">
-          <h3 dir="auto" className="line-clamp-2 text-[length:var(--text-sm)] leading-snug font-medium tracking-normal">{media.title}</h3>
+          <h3 dir="auto" className={cn('line-clamp-2 leading-snug font-medium tracking-normal', beside ? 'text-[length:var(--text-base)]' : 'text-[length:var(--text-sm)]')}>{media.title}</h3>
           <p className="mt-0.5 truncate text-[length:var(--text-xs)] text-quiet">{facts(media)}</p>
+          {beside && <div className="mt-2 text-[length:var(--text-sm)]">{beside}</div>}
         </div>
         {!compact && <button type="button" aria-label={`Rate, save or react to ${media.title}`} onClick={() => openQuick(media, { suggested })} className="-mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-full text-quiet active:bg-muted [@media(hover:hover)]:hidden">
           <MoreIcon aria-hidden size={22} weight="bold" />

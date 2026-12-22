@@ -10,6 +10,8 @@ export interface WatchHistoryDoc {
   status: WatchStatus;
   /** True when inferred from a rating rather than logged. Withdrawing the rating then removes it. */
   implied: boolean;
+  /** False when all that is known is that it is "not for me". That is an opinion, not a claim to have watched it. */
+  seen: boolean;
   progressPercent: number;
   watchCount: number;
   lastWatchedAt: Date;
@@ -24,6 +26,7 @@ const schema = new Schema<WatchHistoryDoc>(
     mediaId: { type: Schema.Types.ObjectId, required: true },
     status: { type: String, required: true },
     implied: { type: Boolean, default: false },
+    seen: { type: Boolean, default: true },
     progressPercent: { type: Number, default: 0 },
     watchCount: { type: Number, default: 0 },
     lastWatchedAt: { type: Date, required: true },
@@ -35,4 +38,7 @@ const schema = new Schema<WatchHistoryDoc>(
 );
 schema.index({ userId: 1, mediaType: 1, mediaId: 1 }, { unique: true });
 schema.index({ userId: 1, status: 1, lastWatchedAt: -1 });
+/** Rows for titles that were watched, or taken to be. The others only carry an opinion. */
+export const WATCHED = { $or: [{ implied: false }, { seen: { $ne: false } }] };
+export const wasWatched = (h: Pick<WatchHistoryDoc, 'implied' | 'seen'>) => !h.implied || h.seen !== false;
 export const WatchHistory = model<WatchHistoryDoc>('WatchHistory', schema);

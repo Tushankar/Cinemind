@@ -1,18 +1,21 @@
 'use client';
-import { AnimatePresence, motion } from 'motion/react';
+import Image from 'next/image';
 import Link from 'next/link';
-import { DropdownMenu } from 'radix-ui';
-import { useMemo, useState } from 'react';
-import type { JudgedFilmDto, PreferenceDto, TasteProfileDto } from '@shared/contracts';
+import { useRef, useState } from 'react';
+import type { JudgedFilmDto, PreferenceDto, SceneDto, TasteProfileDto } from '@shared/contracts';
+import { BottomSheet } from '@/components/arc/bottom-sheet/bottom-sheet';
 import { Button } from '@/components/arc/button/button';
+import { Dialog, DialogContent } from '@/components/arc/dialog/dialog';
 import { useToastStack } from '@/components/arc/toast-stack/toast-stack';
-import { GlassPane } from '@/components/glass/pane';
-import { DeleteIcon, FallingIcon, MoreIcon, PasswordIcon, RisingIcon } from '@/components/icons';
+import { DeleteIcon, PasswordIcon } from '@/components/icons';
 import { LockGlyph } from '@/components/motion/glyphs';
+import { useMediaQuery } from '@/hooks/use-media-query';
+import { cn } from '@/lib/cn';
 import { plural, sureness } from '@/lib/format';
 import { useEditProfile } from '@/lib/queries';
+import { EmptyShelf } from '../media/artwork';
 import { Poster } from '../media/poster';
-import { Meter } from '../ui/meter';
+import { LinkButton } from '../ui/link-button';
 import { Segmented } from '../ui/segmented';
 
 const GROUPS = [
@@ -23,105 +26,172 @@ const GROUPS = [
   { value: 'people', label: 'People', groups: ['person'] },
 ] as const;
 type GroupValue = (typeof GROUPS)[number]['value'];
-const FIRST = 10;
 const MOST = 60;
-const FAN = 3;
+/** True of nearly everything, so they say nothing about anyone's taste. */
+const PLAIN = ['movie', 'standalone'];
+/** One leading scene with two beside it, then rows of four and six. Rank decides the row, strength decides the share of it. */
+const LEAD = 3;
+const SECOND = 4;
+const THIRD = 6;
+const FIRST = LEAD + SECOND + THIRD;
 const id = (p: PreferenceDto) => `${p.group}:${p.key}`;
 const strength = (p: PreferenceDto) => Math.abs(p.affinity) * p.confidence;
+type Scenes = Record<string, SceneDto>;
+type Open = (p: PreferenceDto, from: HTMLElement) => void;
 
-/** Finds the films behind each preference. Films already standing for another one go last, so the page is not the same three posters over and over. */
-function behind(shown: PreferenceDto[], films: JudgedFilmDto[]): Map<string, JudgedFilmDto[]> {
-  const used = new Map<string, number>();
-  return new Map(shown.map((p) => {
-    const picks = films
-      .filter((f) => f.liked === p.affinity > 0 && f.keys.includes(id(p)))
-      .sort((a, b) => (used.get(a.id) ?? 0) - (used.get(b.id) ?? 0))
-      .slice(0, FAN);
-    picks.forEach((f) => used.set(f.id, (used.get(f.id) ?? 0) + 1));
-    return [id(p), picks];
-  }));
-}
-
-/** Every preference is a memory the viewer can read, correct, fix in place or remove. */
-export function Preferences({ profile, films }: { profile: TasteProfileDto; films: JudgedFilmDto[] }) {
+/** Taste as a wall of scenes. Each preference is a still from a title that taught it, and what matters more takes up more of the wall. */
+export function Preferences({ profile, films, scenes }: { profile: TasteProfileDto; films: JudgedFilmDto[]; scenes: Scenes }) {
   const [group, setGroup] = useState<GroupValue>('all');
   const [more, setMore] = useState(false);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
+  const edit = useEditProfile();
+  const { toast } = useToastStack();
+  const wide = useMediaQuery('(min-width: 860px)');
   const wanted: readonly string[] | null = GROUPS.find((g) => g.value === group)!.groups;
-  const all = profile.preferences.filter((p) => (wanted ? wanted.includes(p.group) : p.group !== 'person') && Math.abs(p.affinity) >= 0.03).sort((a, b) => strength(b) - strength(a));
-  const shown = all.slice(0, more ? MOST : FIRST);
-  const top = Math.max(...shown.map((p) => Math.abs(p.affinity)));
-  const posters = useMemo(() => behind(shown, films), [shown, films]);
-  const sides = [
-    { key: 'more', title: 'More of this', Icon: RisingIcon, items: shown.filter((p) => p.affinity > 0) },
-    { key: 'less', title: 'Less of this', Icon: FallingIcon, items: shown.filter((p) => p.affinity < 0) },
-  ].filter((s) => s.items.length);
+  const all = profile.preferences.filter((p) => (wanted ? wanted.includes(p.group) : p.group !== 'person') && !(p.group === 'format' && PLAIN.includes(p.key)) && Math.abs(p.affinity) >= 0.03).sort((a, b) => strength(b) - strength(a)).slice(0, MOST);
+  const liked = all.filter((p) => p.affinity > 0);
+  const avoided = all.filter((p) => p.affinity < 0).slice(0, more ? MOST : THIRD);
+  const shown = liked.slice(0, more ? MOST : FIRST);
+  const rows: PreferenceDto[][] = [];
+  for (let i = LEAD, size = SECOND; i < shown.length; i += size, size = THIRD) {
+    if (i > LEAD) size = THIRD;
+    rows.push(shown.slice(i, i + size));
+  }
+  const show: Open = (p, from) => {
+    opener.current = from;
+    setChosen(id(p));
+    setOpen(true);
+  };
+  const returnFocus = (event: Event) => {
+    // A forgotten preference takes its tile with it. The browser's own handling is right then.
+    if (!opener.current?.isConnected) return;
+    event.preventDefault();
+    opener.current.focus({ preventScroll: true });
+  };
+  // Kept here rather than in the panel, which is gone by the time the answer comes back.
+  const forget = (p: PreferenceDto) => {
+    setOpen(false);
+    const send = (change: { affinity: number | null; locked?: boolean }, onSuccess?: () => void) =>
+      edit.mutate({ set: [{ group: p.group, key: p.key, ...change }] }, { onError: (e) => toast({ type: 'error', title: 'That was not saved', description: e.message }), ...(onSuccess && { onSuccess }) });
+    send({ affinity: null }, () => toast({ type: 'info', title: `Forgot ${p.label}`, description: 'It can be learned again from new ratings.', action: { label: 'Undo', onClick: () => send({ affinity: p.affinity, locked: p.locked }) } }));
+  };
+  const current = profile.preferences.find((p) => id(p) === chosen);
+  const body = current && <Memory p={current} scene={scenes[id(current)]} films={films.filter((f) => f.liked === current.affinity > 0 && f.keys.includes(id(current)))} forget={() => forget(current)} />;
   return (
     <section aria-labelledby="moves" className="@container">
-      <h2 id="moves" className="text-[length:var(--text-xl)]">What moves your picks</h2>
-      <p className="mt-1 mb-5 max-w-[60ch] text-[length:var(--text-sm)] text-quiet">Each one with the titles that taught it. Lock it to stop it changing, or remove it to start fresh.</p>
-      <div className="scroll-strip mb-6"><Segmented label="Kind of preference" value={group} options={GROUPS} onChange={(g) => { setGroup(g); setMore(false); }} /></div>
-      {shown.length === 0 && <p className="glass rounded-surface px-5 py-8 text-secondary">Nothing here yet. <Link className="link" href="/taste?tab=teach">Rate a few titles</Link> and this fills in.</p>}
-      <div className="space-y-8">
-        {sides.map(({ key, title, Icon, items }) => (
-          <div key={key}>
-            <h3 className="mb-3 flex items-center gap-2 text-[length:var(--text-sm)] font-medium text-secondary"><Icon aria-hidden size={18} className={key === 'more' ? 'text-chart-liked' : 'text-chart-disliked'} />{title}</h3>
-            <ul className="grid list-none grid-cols-1 gap-3 @xl:grid-cols-2">
-              <AnimatePresence initial={false} mode="popLayout">
-                {items.map((p, i) => <Preference key={id(p)} p={p} index={i} share={Math.abs(p.affinity) / top} films={posters.get(id(p)) ?? []} />)}
-              </AnimatePresence>
-            </ul>
-          </div>
-        ))}
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
+        <div>
+          <h2 id="moves" className="text-[length:var(--text-xl)]">What moves your picks</h2>
+          <p className="mt-1 text-[length:var(--text-sm)] text-quiet">The bigger the scene, the more it counts. Open one to change it.</p>
+        </div>
+        <div className="scroll-strip"><Segmented label="Kind of preference" value={group} options={GROUPS} onChange={(g) => { setGroup(g); setMore(false); }} /></div>
       </div>
-      {all.length > FIRST && !more && <Button className="mt-5" variant="secondary" onClick={() => setMore(true)}>Show {Math.min(all.length, MOST) - FIRST} more</Button>}
+      {all.length === 0 && <EmptyShelf from={6} title="Nothing learned here yet" description="Rate a few titles you know and this fills with scenes from them." action={<LinkButton href="/taste?tab=teach">Teach it</LinkButton>} />}
+      <ul key={group} aria-label="More of this" className="list-none space-y-2">
+        {shown.length > 0 && (
+          <li>
+            <ul className="grid list-none grid-cols-2 gap-2 @3xl:h-104 @3xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] @3xl:grid-rows-2">
+              {shown.slice(0, LEAD).map((p, i) => <Scene key={id(p)} p={p} scene={scenes[id(p)]} open={show} index={i} size={i ? 'large' : 'lead'} className={i === 0 ? cn('col-span-2 h-72 @3xl:col-span-1 @3xl:row-span-2 @3xl:h-auto', shown.length === 1 && '@3xl:col-span-2') : cn('h-40 @3xl:h-auto', shown.length === 2 && 'col-span-2 @3xl:col-span-1 @3xl:row-span-2')} />)}
+            </ul>
+          </li>
+        )}
+        {rows.map((row, r) => <li key={r}><Row row={row} scenes={scenes} open={show} from={LEAD + r * 4} size={r ? 'small' : 'medium'} /></li>)}
+      </ul>
+      {avoided.length > 0 && (
+        <div className="mt-10">
+          <h3 className="mb-3 text-[length:var(--text-lg)]">What you steer away from</h3>
+          <Row row={avoided} scenes={scenes} open={show} from={0} size="small" />
+        </div>
+      )}
+      {!more && (liked.length > FIRST || all.length - liked.length > THIRD) && <Button className="mt-6" variant="secondary" onClick={() => setMore(true)}>Show everything it knows</Button>}
+      {wide ? (
+        <Dialog open={open} onOpenChange={setOpen}>{current && <DialogContent title={current.label} aria-describedby={undefined} onCloseAutoFocus={returnFocus}>{body}</DialogContent>}</Dialog>
+      ) : (
+        <BottomSheet open={open} onOpenChange={setOpen} title={current?.label ?? 'Preference'} detents={[0.82]} onCloseAutoFocus={returnFocus}>{body}</BottomSheet>
+      )}
     </section>
   );
 }
 
-function Preference({ p, index, share, films }: { p: PreferenceDto; index: number; share: number; films: JudgedFilmDto[] }) {
-  const edit = useEditProfile();
-  const { toast } = useToastStack();
-  const liked = p.affinity > 0;
-  const failed = (e: Error) => toast({ type: 'error', title: 'That was not saved', description: e.message });
-  const lock = () => edit.mutate({ set: [{ group: p.group, key: p.key, locked: !p.locked }] }, { onError: failed });
-  const forget = () =>
-    edit.mutate({ set: [{ group: p.group, key: p.key, affinity: null }] }, {
-      onError: failed,
-      onSuccess: () => toast({ type: 'info', title: `Forgot ${p.label}`, description: 'It can be learned again from new ratings.', action: { label: 'Undo', onClick: () => edit.mutate({ set: [{ group: p.group, key: p.key, affinity: p.affinity, locked: p.locked }] }, { onError: failed }) } }),
-    });
-  const item = 'flex min-h-11 cursor-pointer items-center gap-3 rounded-full px-3.5 text-[length:var(--text-sm)] outline-none data-highlighted:bg-(--glass-lens)';
+function Row({ row, scenes, open, from, size }: { row: PreferenceDto[]; scenes: Scenes; open: Open; from: number; size: Size }) {
+  // The weakest scene still needs room for its name, so shares start from an equal split and stretch from there.
+  const most = Math.max(...row.map(strength));
   return (
-    <motion.li layout="position" exit={{ opacity: 0, scale: 0.94 }} transition={{ duration: 0.2 }} className="glass flex min-h-24 items-center gap-4 rounded-surface py-3 pr-1.5 pl-3">
-      <Fan films={films} />
-      <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-2 leading-tight font-semibold"><span className="line-clamp-2">{p.label}</span>{p.locked && <PasswordIcon aria-label="Locked" size={15} weight="fill" className="shrink-0 text-accent" />}</p>
-        <Meter className="mt-2.5" share={share} index={index} tone={liked ? 'liked' : 'disliked'} />
-        <p className="mt-2 text-[length:var(--text-xs)] text-quiet">{sureness(p.confidence)}, from {plural(p.evidenceCount, 'signal')}</p>
-      </div>
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger aria-label={`Change ${p.label}`} className="press grid size-11 shrink-0 place-items-center rounded-full text-quiet hover:text-foreground data-[state=open]:text-foreground"><MoreIcon aria-hidden size={22} weight="bold" /></DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content align="end" sideOffset={4} collisionPadding={12} className="glass-host glass-menu z-40 min-w-56 rounded-[1.375rem] p-1.5 shadow-(--shadow-floating)">
-            <GlassPane kind="panel" />
-            <DropdownMenu.Item className={item} onSelect={lock}><LockGlyph on={p.locked} />{p.locked ? 'Let it change again' : 'Lock it as it is'}</DropdownMenu.Item>
-            <DropdownMenu.Item className={item} onSelect={forget}><DeleteIcon aria-hidden size={19} />Forget it</DropdownMenu.Item>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
-    </motion.li>
+    <ul className="grid list-none grid-cols-2 gap-2 @3xl:flex">
+      {row.map((p, i) => <Scene key={id(p)} p={p} scene={scenes[id(p)]} open={open} index={from + i} size={size} className={cn(size === 'medium' ? 'h-32 @3xl:h-48' : 'h-26 @3xl:h-32', '@3xl:min-w-0 @3xl:basis-0', row.length % 2 === 1 && i === row.length - 1 && 'max-@3xl:col-span-2')} grow={1 + (1.6 * strength(p)) / most} />)}
+    </ul>
   );
 }
 
-/** The titles that taught a preference, overlapping like a hand of cards. Something only chosen by hand has none yet. */
-function Fan({ films }: { films: JudgedFilmDto[] }) {
+type Size = 'lead' | 'large' | 'medium' | 'small';
+const LETTERING: Record<Size, string> = {
+  lead: 'text-[length:var(--text-4xl)] @3xl:text-[length:var(--text-5xl)]',
+  large: 'text-[length:var(--text-xl)] @3xl:text-[length:var(--text-3xl)]',
+  medium: 'text-[length:var(--text-lg)] @3xl:text-[length:var(--text-2xl)]',
+  small: 'text-[length:var(--text-base)] @3xl:text-[length:var(--text-lg)]',
+};
+const WIDTHS: Record<Size, string> = { lead: '(min-width: 860px) 780px, 100vw', large: '(min-width: 860px) 500px, 50vw', medium: '(min-width: 860px) 340px, 50vw', small: '(min-width: 860px) 230px, 50vw' };
+
+function Scene({ p, scene, open, index, size, className, grow }: { p: PreferenceDto; scene: SceneDto | undefined; open: Open; index: number; size: Size; className: string; grow?: number }) {
+  const avoided = p.affinity < 0;
   return (
-    <ul aria-label="Learned from" className="flex w-23 shrink-0 list-none">
-      {films.map((f, i) => (
-        <li key={f.id} className="-ml-6 w-12 first:ml-0" style={{ zIndex: FAN - i }}>
-          <Link href={`/${f.mediaType === 'movie' ? 'movies' : 'series'}/${f.id}`} aria-label={f.title} title={f.title} tabIndex={-1} className="block rounded-poster shadow-(--shadow-raised) ring-1 ring-background"><Poster title={f.title} path={f.posterPath} mediaType={f.mediaType} sizes="48px" className="rounded-[0.5rem]" /></Link>
-        </li>
-      ))}
-      {!films.length && <li className="glass-rim relative grid aspect-[2/3] w-12 place-items-center rounded-[0.5rem] bg-(--glass-tint) text-quiet shadow-(--glass-well)"><span className="sr-only">Nothing rated yet</span></li>}
-    </ul>
+    <li className={cn('rise', className)} style={{ '--i': index, ...(grow !== undefined && { flexGrow: grow }) } as React.CSSProperties}>
+      <button type="button" onClick={(e) => open(p, e.currentTarget)} className={cn('group glass-rim relative isolate flex size-full flex-col justify-end overflow-hidden rounded-surface bg-raised text-left', size === 'lead' ? 'p-5 @3xl:p-8' : size === 'large' ? 'p-4 @3xl:p-6' : 'p-3.5 @3xl:p-4')}>
+        {scene && (
+          <span aria-hidden className={cn('absolute inset-0 -z-10', avoided && 'brightness-75 grayscale')}>
+            <Image key={scene.backdropPath} fill alt="" src={`backdrop:${scene.backdropPath}`} sizes={WIDTHS[size]} className="fade object-cover object-[50%_25%] transition-transform duration-700 ease-(--ease-standard) group-hover:scale-105 motion-reduce:transition-none" />
+          </span>
+        )}
+        <span aria-hidden className="absolute inset-0 -z-10 bg-linear-to-t from-background/90 via-background/35 via-55% to-transparent" />
+        <span className={cn('block leading-[1.05] font-semibold text-balance [overflow-wrap:anywhere]', LETTERING[size])}>{p.label}</span>
+        {scene && <span className={cn('mt-1 line-clamp-1 text-foreground/80', size === 'small' ? 'text-[length:var(--text-xs)]' : 'text-[length:var(--text-sm)]')}>{scene.yours ? 'because of' : 'like'} {scene.title}</span>}
+        {p.locked && <PasswordIcon aria-label="Locked" size={size === 'lead' ? 24 : 18} weight="fill" className="absolute top-3.5 right-3.5 text-accent" />}
+      </button>
+    </li>
+  );
+}
+
+const AMOUNTS = [
+  { value: 'less', label: 'Less', affinity: -0.5 },
+  { value: 'some', label: 'A little', affinity: 0.25 },
+  { value: 'more', label: 'More', affinity: 0.55 },
+  { value: 'lots', label: 'A lot', affinity: 0.9 },
+] as const;
+const amountOf = (affinity: number) => AMOUNTS.reduce((best, a) => (Math.abs(a.affinity - affinity) < Math.abs(best.affinity - affinity) ? a : best)).value;
+
+/** One preference, opened: what taught it, and the controls to correct it. */
+function Memory({ p, scene, films, forget }: { p: PreferenceDto; scene: SceneDto | undefined; films: JudgedFilmDto[]; forget: () => void }) {
+  const edit = useEditProfile();
+  const { toast } = useToastStack();
+  // Shows the choice at once. It falls back to what is stored if saving fails.
+  const [picked, setPicked] = useState<(typeof AMOUNTS)[number]['value'] | null>(null);
+  const failed = (e: Error) => {
+    setPicked(null);
+    toast({ type: 'error', title: 'That was not saved', description: e.message });
+  };
+  const set = (change: { affinity?: number; locked?: boolean }) => edit.mutate({ set: [{ group: p.group, key: p.key, ...change }] }, { onError: failed });
+  return (
+    <div className="grid grid-cols-1 gap-6 pb-2">
+      {scene && <div className="relative h-40 overflow-hidden rounded-surface"><Image fill alt="" src={`backdrop:${scene.backdropPath}`} sizes="(min-width: 860px) 480px, 100vw" className={cn('object-cover object-[50%_25%]', p.affinity < 0 && 'grayscale')} /></div>}
+      <div>
+        <h3 className="mb-3 font-medium">How much should it count?</h3>
+        <Segmented label={`How much ${p.label} counts`} value={picked ?? amountOf(p.affinity)} options={AMOUNTS} onChange={(v) => { setPicked(v); set({ affinity: AMOUNTS.find((a) => a.value === v)!.affinity }); }} />
+      </div>
+      <div>
+        <h3 className="font-medium">{films.length ? 'Learned from' : 'Learned from what you told it'}</h3>
+        <p className="mt-0.5 text-[length:var(--text-sm)] text-quiet">{sureness(p.confidence)}, {plural(p.evidenceCount, 'signal')} so far</p>
+        {films.length > 0 && (
+          <ul className="mt-3 grid list-none grid-cols-5 gap-2.5">
+            {films.slice(0, 5).map((f) => <li key={f.id}><Link href={`/${f.mediaType === 'movie' ? 'movies' : 'series'}/${f.id}`} aria-label={f.title} className="block rounded-poster"><Poster title={f.title} path={f.posterPath} mediaType={f.mediaType} sizes="90px" /></Link></li>)}
+          </ul>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" aria-pressed={p.locked} onClick={() => set({ locked: !p.locked })}><LockGlyph on={p.locked} />{p.locked ? 'Locked' : 'Lock it as it is'}</Button>
+        <Button variant="secondary" onClick={forget}><DeleteIcon aria-hidden size={18} />Forget it</Button>
+      </div>
+    </div>
   );
 }

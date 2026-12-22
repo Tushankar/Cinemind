@@ -13,6 +13,7 @@ import { Watchlist } from '../watchlist/model.js';
 import { canonicalKey, expireTmdb, mergeTitle, tmdbExpiredBefore, tmdbRefreshBefore } from './merge.js';
 import { OmdbProvider } from './providers/omdb.js';
 import { TmdbProvider } from './providers/tmdb.js';
+import { fromPassingId, passingId } from './passing.js';
 import type { DiscoverQuery, ExternalIds, MetadataProvider, NormalizedTitle } from './providers/types.js';
 import { WikimediaProvider } from './providers/wikimedia.js';
 
@@ -54,8 +55,11 @@ async function absorb(keep: MediaDoc, lose: MediaDoc): Promise<void> {
   logger.info({ keep: String(keep._id), merged: String(lose._id) }, 'Merged duplicate titles');
 }
 
-/** Inserts or merges one title. Safe to call concurrently for the same title. */
-export async function upsertTitle(incoming: NormalizedTitle, now = new Date()): Promise<MediaDoc> {
+/**
+ * Inserts or merges one title. Safe to call concurrently for the same title.
+ * `passing` is for titles fetched to be looked at: they are forgotten again unless someone uses them.
+ */
+export async function upsertTitle(incoming: NormalizedTitle, now = new Date(), passing = false): Promise<MediaDoc> {
   const Model = mediaModel(incoming.mediaType);
   const ids = idFilter(incoming.externalIds);
   if (!ids.length || !incoming.fields.title) throw new AppError('VALIDATION_ERROR', 'Title record has no id or name');
@@ -66,11 +70,13 @@ export async function upsertTitle(incoming: NormalizedTitle, now = new Date()): 
     for (const d of duplicates) await absorb(existing!, d);
     const { _id, createdAt: _c, updatedAt, ...draft } = existing ?? ({} as MediaDoc);
     const merged = mergeTitle(existing ? draft : null, incoming, now);
+    if (passing && (!existing || existing.passingSince)) merged.passingSince = now;
+    const { tmdbId } = incoming.externalIds;
     try {
       const saved = existing
         ? // Matching updatedAt makes this a compare-and-swap, so concurrent merges cannot drop each other's fields.
           await Model.findOneAndUpdate({ _id, updatedAt }, { $set: merged }, { returnDocument: 'after' }).lean<MediaDoc>()
-        : (await Model.create(merged)).toObject<MediaDoc>();
+        : (await Model.create({ ...merged, ...(passing && tmdbId && { _id: passingId(incoming.mediaType, tmdbId) }) })).toObject<MediaDoc>();
       if (saved) {
         if (incoming.seasons) await saveSeasons(saved._id, incoming.seasons);
         return saved;
@@ -91,18 +97,66 @@ async function saveSeasons(seriesId: Types.ObjectId, seasons: NonNullable<Normal
   );
 }
 
-export async function upsertMany(titles: NormalizedTitle[]): Promise<{ saved: MediaDoc[]; failed: number }> {
+export async function upsertMany(titles: NormalizedTitle[], passing = false): Promise<{ saved: MediaDoc[]; failed: number }> {
   const saved: MediaDoc[] = [];
   let failed = 0;
   for (const t of titles) {
     try {
-      saved.push(await upsertTitle(t));
+      saved.push(await upsertTitle(t, new Date(), passing));
     } catch (err) {
       failed++;
       logger.warn({ err: err instanceof Error ? err.message : err, title: t.fields.title }, 'Could not save title');
     }
   }
   return { saved, failed };
+}
+
+/** A stored title, or one fetched again from TMDB if it has been forgotten since its link was made. */
+export async function bringTitle(mediaType: MediaType, id: string): Promise<MediaDoc | null> {
+  if (!Types.ObjectId.isValid(id) || id.length !== 24) return null;
+  const doc = await mediaModel(mediaType).findById(id).lean<MediaDoc>();
+  if (doc) return doc;
+  const from = fromPassingId(id);
+  if (from?.mediaType !== mediaType || !tmdb.isConfigured()) return null;
+  try {
+    const title = await tmdb.getTitle(mediaType, { tmdbId: from.tmdbId });
+    return title && (await upsertTitle(title, new Date(), true));
+  } catch (err) {
+    if (err instanceof AppError && err.code === 'NOT_FOUND') return null;
+    throw err;
+  }
+}
+
+/** How long an unused title from a search or a list of picks is kept. Its link keeps working after that. */
+const PASSING_DAYS = 3;
+/** Removes titles that were only looked at. Anything rated, saved, watched or turned down stays for good. */
+export async function forgetPassing(now = new Date()): Promise<{ kept: number; removed: number }> {
+  const out = { kept: 0, removed: 0 };
+  for (const mediaType of ['movie', 'series'] as const) {
+    const Model = mediaModel(mediaType);
+    const due = (await Model.find({ passingSince: { $lt: new Date(now.getTime() - PASSING_DAYS * 86_400_000) } }).select('_id').lean()).map((d) => d._id);
+    for (const ids of chunk(due, 500)) {
+      const used = new Set(
+        (
+          await Promise.all([
+            WatchHistory.distinct('mediaId', { mediaId: { $in: ids } }),
+            Watchlist.distinct('mediaId', { mediaId: { $in: ids } }),
+            FeedbackEvent.distinct('target.mediaId', { 'target.mediaId': { $in: ids }, eventType: { $nin: ['rec_clicked', 'rec_ignored'] } }),
+          ])
+        ).flat().map(String),
+      );
+      const keep = ids.filter((id) => used.has(String(id)));
+      const drop = ids.filter((id) => !used.has(String(id)));
+      await Model.updateMany({ _id: { $in: keep } }, { $set: { passingSince: null } });
+      await Model.deleteMany({ _id: { $in: drop } });
+      await Embedding.deleteMany({ entityType: mediaType, entityId: { $in: drop } });
+      if (mediaType === 'series') await Promise.all([Season.deleteMany({ seriesId: { $in: drop } }), Episode.deleteMany({ seriesId: { $in: drop } })]);
+      out.kept += keep.length;
+      out.removed += drop.length;
+    }
+  }
+  if (out.removed) vectorCache.invalidate();
+  return out;
 }
 
 /** Fetches full details from every configured source and merges them. */
@@ -218,14 +272,14 @@ export async function runImport(
 
 /**
  * Completes titles that an import saved from a summary: full TMDB details, and open data fetched 50 at a time.
- * Best-known titles first. Safe to run again.
+ * Best-known titles first. Titles only passing through are left alone. Safe to run again.
  */
 export async function enrichBacklog(limit = 1_000): Promise<{ detailed: number; opened: number; failed: number }> {
   const out = { detailed: 0, opened: 0, failed: 0 };
   for (const mediaType of ['movie', 'series'] as const) {
     const Model = mediaModel(mediaType);
     const next = (filter: Record<string, unknown>) =>
-      Model.find(filter).sort({ popularity: -1 }).limit(limit).select('externalIds').lean<Pick<MediaDoc, '_id' | 'externalIds'>[]>();
+      Model.find({ ...filter, passingSince: null }).sort({ popularity: -1 }).limit(limit).select('externalIds').lean<Pick<MediaDoc, '_id' | 'externalIds'>[]>();
 
     if (tmdb.isConfigured()) {
       const due = await next({ 'externalIds.tmdbId': { $type: 'number' }, 'provenance.tmdbDetailed': { $ne: true } });
@@ -271,16 +325,37 @@ const recentSearches = new Map<string, number>();
 const SEARCH_MEMORY_MS = 6 * 3_600_000;
 /** Someone is waiting on the page, so a slow or rate-limited source is skipped rather than waited out. */
 const LIVE_SEARCH_MS = 8_000;
+/** Once one source has found something, how much longer the others are waited for. */
+const GRACE_MS = 1_500;
 
-/** Bounded live lookup for titles missing from the local catalogue. Repeats within six hours are skipped. */
-export async function liveSearch(query: string, mediaType: MediaType | null, limit = 8, timeoutMs = LIVE_SEARCH_MS): Promise<MediaDoc[]> {
-  const key = `${mediaType}:${normalizeTitle(query)}`;
+/**
+ * Bounded live lookup for titles missing from the local catalogue. Repeats within six hours are skipped.
+ * `quick` asks only TMDB, which is fast enough to follow someone's typing. Wikimedia's allowance is far too small for that.
+ */
+export async function liveSearch(query: string, mediaType: MediaType | null, { limit = 8, quick = false }: { limit?: number; quick?: boolean } = {}): Promise<MediaDoc[]> {
+  const sources = quick && tmdb.isConfigured() ? [tmdb] : configuredProviders();
+  const key = `${sources.length}:${mediaType}:${normalizeTitle(query)}`;
+  let foundSome = (): unknown => undefined;
   const last = recentSearches.get(key);
   if (last && Date.now() - last < SEARCH_MEMORY_MS) return [];
-  const deadline = () => new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timed out')), timeoutMs).unref());
+  const deadline = new Promise<never>((_, reject) => {
+    const giveUpIn = (ms: number) => setTimeout(() => reject(new Error('timed out')), ms).unref();
+    giveUpIn(LIVE_SEARCH_MS);
+    foundSome = () => giveUpIn(GRACE_MS);
+  });
+  deadline.catch(() => undefined);
   // Each source saves its own results, so a late answer still reaches the catalogue for next time.
   const results = await Promise.allSettled(
-    configuredProviders().map((p) => Promise.race([p.search(query, mediaType, limit).then(async (titles) => (await upsertMany(titles)).saved), deadline()])),
+    sources.map((p) =>
+      Promise.race([
+        p.search(query, mediaType, limit).then(async (titles) => {
+          const { saved } = await upsertMany(titles, true);
+          if (saved.length) foundSome();
+          return saved;
+        }),
+        deadline,
+      ]),
+    ),
   );
   if (results.length > 0 && results.every((r) => r.status === 'rejected')) {
     throw new AppError('PROVIDER_UNAVAILABLE', 'Live search is unavailable right now.');

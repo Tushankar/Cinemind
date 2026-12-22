@@ -11,7 +11,7 @@ export function registerAllJobs(): void {
   registerRecommendationJobs();
 }
 
-const DAILY = ['tmdb_lifetime', 'enrich_backlog', 'mark_ignored', 'train_ranker'];
+const DAILY = ['forget_passing', 'tmdb_lifetime', 'enrich_backlog', 'mark_ignored', 'train_ranker'];
 
 export async function runMaintenance(): Promise<void> {
   for (const job of ['recover_pending_events', ...DAILY]) await enqueue(job, {}, { key: 'maintenance', priority: -5 });

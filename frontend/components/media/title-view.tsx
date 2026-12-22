@@ -4,7 +4,6 @@ import { useEffect, useState, ViewTransition, type ReactNode } from 'react';
 import type { MediaDetailDto, MediaType } from '@shared/contracts';
 import { Button } from '@/components/arc/button/button';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/arc/dialog/dialog';
-import { EmptyState } from '@/components/arc/empty-state/empty-state';
 import { GlassPane } from '@/components/glass/pane';
 import { DownCaret, PlayIcon } from '@/components/icons';
 import { DislikeGlyph, LikeGlyph, SaveGlyph, SeenGlyph, WatchingGlyph } from '@/components/motion/glyphs';
@@ -15,6 +14,7 @@ import { countryName, date, inCountry, languageName, minutes, PACE, plural } fro
 import { useSimilar, useTitle } from '@/lib/queries';
 import { rememberTitle } from '@/lib/session';
 import { useUserState } from '@/lib/user-state';
+import { EmptyShelf } from './artwork';
 import { LinkButton } from '../ui/link-button';
 import { Bone, ErrorState } from '../ui/state';
 import { Backdrop } from './backdrop';
@@ -35,7 +35,7 @@ export function TitleView({ mediaType, id }: { mediaType: MediaType; id: string 
     if (!(error instanceof ApiError && error.status === 404)) return <ErrorState error={error} retry={() => void refetch()} />;
     return (
       <div role="alert" className="page py-10">
-        <EmptyState title="This title is not here" description="It may have been removed, or the link is wrong." action={<LinkButton href="/discover">Go to Discover</LinkButton>} />
+        <EmptyShelf title="This title is not here" description="It may have been removed, or the link is wrong." action={<LinkButton href="/discover">Go to Discover</LinkButton>} />
       </div>
     );
   }

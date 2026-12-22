@@ -2,21 +2,17 @@
 import { useState } from 'react';
 import type { MediaCardDto } from '@shared/contracts';
 import { AddIcon, CheckIcon, SearchIcon } from '@/components/icons';
-import { useDebounced } from '@/hooks/use-debounced';
 import { cn } from '@/lib/cn';
-import { useSearch } from '@/lib/queries';
+import { useFindTitles } from '@/lib/queries';
 import { facts } from '../media/media-card';
 import { Poster } from '../media/poster';
 import { Bone } from '../ui/state';
 
-/** Finds a title the viewer already loves. Typing looks in the catalogue, and submitting asks outside sources too. */
+/** Finds a title the viewer already loves. The search looks beyond the catalogue by itself, and submitting asks every source. */
 export function TitleSearch({ chosen, onToggle }: { chosen: (id: string) => boolean; onToggle: (m: MediaCardDto) => void }) {
   const [text, setText] = useState('');
   const [submitted, setSubmitted] = useState('');
-  const settled = useDebounced(text.trim(), 250);
-  const live = submitted !== '' && submitted === text.trim();
-  const q = live ? submitted : settled;
-  const { data, isFetching, error } = useSearch(q, 'all', live);
+  const { q, live, data, stale, looking, error } = useFindTitles(text, 'all', submitted);
   const open = q.length > 0 && text.trim().length > 0;
   return (
     <div>
@@ -34,14 +30,14 @@ export function TitleSearch({ chosen, onToggle }: { chosen: (id: string) => bool
         </div>
       </form>
       {open && (
-        <div aria-busy={isFetching} className="fade mt-3">
+        <div aria-busy={stale || looking} className="fade mt-3">
           {error ? (
             <p role="alert" className="text-[length:var(--text-sm)] text-secondary">{error.message}</p>
-          ) : !data ? (
+          ) : !data || (looking && !data.items.length) ? (
             <div className="grid gap-2" role="status" aria-label="Searching"><Bone className="h-16" /><Bone className="h-16" /></div>
           ) : (
             <>
-              <ul className={cn('grid list-none gap-1 transition-opacity', isFetching && 'opacity-60')}>
+              <ul className={cn('grid list-none gap-1 transition-opacity', stale && 'opacity-60')}>
                 {data.items.slice(0, 5).map((m) => {
                   const on = chosen(m.id);
                   return (
@@ -58,9 +54,9 @@ export function TitleSearch({ chosen, onToggle }: { chosen: (id: string) => bool
                   );
                 })}
               </ul>
-              {data.items.length === 0 && <p className="text-[length:var(--text-sm)] text-secondary">{live ? `No title called “${q}” was found.` : `“${q}” is not in the catalogue yet.`}</p>}
+              {data.items.length === 0 && <p className="text-[length:var(--text-sm)] text-secondary">{`No title called “${q}” was found.`}</p>}
               {data.liveError && <p className="mt-2 text-[length:var(--text-sm)] text-quiet">{data.liveError}</p>}
-              {!live && <button type="button" onClick={() => setSubmitted(text.trim())} className="link mt-1 min-h-11 text-[length:var(--text-sm)] text-secondary">Not there? Look further afield</button>}
+              {!live && !looking && <button type="button" onClick={() => setSubmitted(text.trim())} className="link mt-1 min-h-11 text-[length:var(--text-sm)] text-secondary">Not there? Look further afield</button>}
             </>
           )}
         </div>

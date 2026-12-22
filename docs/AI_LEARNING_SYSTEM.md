@@ -98,3 +98,19 @@ When a user changes a rating (e.g., `9` → `4` on *Movie X*) or undoes a dislik
 - **User locks:** Manual edits in Taste Dashboard can toggle `userLocked: true` on any trait/genre/country/language.
 - **Anti-echo-chamber:** Periodic background decay gently relaxes stale low-evidence affinities toward neutral over long periods without deleting explicit locks or exclusions.
 - **Observability:** Every change produces a human-readable explanation in `tasteProfileSnapshots.diffSummary`, e.g., `"Raised 'psychological_complexity' from 0.42 → 0.54 (confidence 0.38 → 0.46) after rating 'Incendies' 9/10."`
+
+---
+
+## 7. What the AI costs
+
+Ranking, search and browsing make no model call. Calls are made only for:
+
+| When | Model | Measured or estimated cost |
+|---|---|---|
+| A title the viewer reacts to is embedded once | `text-embedding-3-large` | under $0.0001 |
+| A written note is read | `OPENAI_FAST_MODEL` | about $0.002 |
+| An assistant message is understood | `OPENAI_FAST_MODEL` | about $0.003 |
+| Reasons for six assistant picks are worded | `OPENAI_MODEL` | $0.004 measured with `gpt-5.4-mini`, $0.024 with `gpt-5.5` |
+| "Explain in more depth" for a list of 20 | `OPENAI_MODEL` | about $0.013 with `gpt-5.4-mini` |
+
+Titles that were only looked at are never embedded. Every call is counted in `aiUsage` and shown by `GET /admin/ai-usage`. Once `AI_DAILY_BUDGET_USD` (default 1) is spent, written replies stop until the next day (UTC); ranking and search carry on.

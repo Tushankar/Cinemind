@@ -8,7 +8,7 @@ import { KeyedMutex, normalizeTitle } from '../../utils/misc.js';
 import { mediaModel, type MediaDoc } from '../catalogue/models.js';
 import { embedTexts, openaiConfigured } from '../embeddings/openai.js';
 import { embedTitles } from '../embeddings/service.js';
-import { importDiscovery, liveSearch } from '../ingestion/service.js';
+import { importDiscovery, liveSearch, tmdb } from '../ingestion/service.js';
 import { loadOpinions, opinionLine, retrieveOpinions, type Opinion } from '../rag/personal.js';
 import { recommend, slateDto, type RecommendResult } from '../recommendations/service.js';
 import { loadProfile } from '../taste-profile/service.js';
@@ -37,7 +37,7 @@ async function findAnchor(title: string, year: number | null): Promise<MediaDoc 
   return matches.sort((a, b) => Number(b.releaseYear === year) - Number(a.releaseYear === year) || b.popularity - a.popularity)[0] ?? null;
 }
 
-/** The catalogue is thin for this request, so fetch more of it, within a time limit. */
+/** Without TMDB nothing is looked up live while recommending, so a thin catalogue is widened here, within a time limit. */
 async function widenCatalogue(intent: Intent): Promise<void> {
   const country = intent.countries[0];
   if (!country) return;
@@ -154,7 +154,7 @@ export async function sendMessage(userId: string, id: string, content: string): 
         recommend(userId, { source: 'assistant', mode: 'assistant', limit: RESULTS, request: intent, anchors, explainWithAi, query: content, conversationId: id, ...(subjectVector && { subjectVector }), save: explainWithAi });
       // Counting results is not enough: a subject or an unknown title can be missing while other films fill the list.
       const gap = intent.subject !== null || missing.length > 0;
-      if (intent.countries.length && (gap || (await run(false)).set.items.length < RESULTS)) await widenCatalogue(intent);
+      if (!tmdb.isConfigured() && intent.countries.length && (gap || (await run(false)).set.items.length < RESULTS)) await widenCatalogue(intent);
       result = await run(true);
       reply = missing.length || !result.reply ? defaultReply(intent, anchors, missing, result.set.items.length) : result.reply;
     }

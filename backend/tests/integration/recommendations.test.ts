@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { embedTitles } from '../../src/modules/embeddings/service.js';
 import { RecommendationHistory } from '../../src/modules/recommendations/model.js';
-import type { AssistantMessageDto, RecommendationSetDto } from '../../src/shared/contracts.js';
+import type { AnalyticsDto, AssistantMessageDto, RecommendationSetDto } from '../../src/shared/contracts.js';
 import { addTitle, Client, key, startHarness, type Harness } from '../helpers/app.js';
 
 let h: Harness;
@@ -104,6 +104,19 @@ describe('personalisation', () => {
     expect((await me.get('/recommendations/evaluation').expect(200)).body.data).toMatchObject({ status: 'insufficient_data' });
     const a = (await me.get('/taste/analytics').expect(200)).body.data;
     expect(a.acceptance.rate).toBeNull();
+  });
+
+  it('names the titles behind each preference, and leaves out the ones rated in the middle', async () => {
+    const rate = async (title: string, rating: number, genres: string[]) => {
+      const m = await addTitle({ title, genres });
+      await me.post('/feedback', { idempotencyKey: key(), eventType: 'rating', target: { mediaType: m.mediaType, mediaId: m.id }, rating }).expect(201);
+    };
+    await rate('Loved', 9, ['thriller']);
+    await rate('Fine', 6, ['thriller']);
+    await rate('Hated', 2, ['romance']);
+    const { films } = (await me.get('/taste/analytics').expect(200)).body.data as AnalyticsDto;
+    expect(films.map((f) => [f.title, f.liked])).toEqual([['Loved', true], ['Hated', false]]);
+    expect(films[0]!.keys).toEqual(expect.arrayContaining(['genre:thriller', 'language:en', 'country:US']));
   });
 });
 

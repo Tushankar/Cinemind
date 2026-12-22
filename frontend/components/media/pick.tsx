@@ -21,12 +21,8 @@ function Pick({ pick, index }: { pick: RecommendationDto; index: number }) {
   const passed = usePassed(pick.media.id);
   if (passed) return null;
   return (
-    <motion.li layout exit={{ opacity: 0, scale: 0.96 }} transition={{ type: 'spring', visualDuration: 0.3, bounce: 0 }} className="grid min-w-0 grid-cols-[7.5rem_minmax(0,1fr)] gap-4">
-      <MediaCard media={pick.media} suggested index={index} sizes="120px" />
-      <div className="min-w-0 text-[length:var(--text-sm)]">
-        {pick.exploration && <p className="mb-1.5 font-medium text-accent">Something different</p>}
-        <Why explanation={pick.explanation} />
-      </div>
+    <motion.li layout exit={{ opacity: 0, scale: 0.96 }} transition={{ type: 'spring', visualDuration: 0.3, bounce: 0 }} className="min-w-0">
+      <MediaCard media={pick.media} suggested index={index} sizes="120px" beside={<Why explanation={pick.explanation} lead={pick.exploration && 'Something different.'} />} />
     </motion.li>
   );
 }

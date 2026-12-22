@@ -17,3 +17,10 @@ next-env.d.ts
 .DS_Store
 Thumbs.db
 *.log
+
+# Contains film artwork from TMDB
+screenshots/
+ui-preview/
+
+# Exported personal data (scripts/move-data.ts)
+cinemind-data*.gz
