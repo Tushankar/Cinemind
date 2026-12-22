@@ -1,0 +1,80 @@
+/* Liquid glass. components/glass/pane.tsx adds the bend; this file is the tint, the frost and the light on the rim. */
+@layer components {
+  .glass-host { position: relative; isolation: isolate; }
+
+  .glass-pane {
+    position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+    background: var(--glass-fill);
+    box-shadow: var(--glass-body);
+    -webkit-backdrop-filter: blur(var(--frost)) var(--bend,) saturate(1.7) brightness(var(--dim));
+    backdrop-filter: blur(var(--frost)) var(--bend,) saturate(1.7) brightness(var(--dim));
+    --frost: 3px; --dim: 0.86;
+  }
+  .glass-bar { background: var(--glass-fill-bar); --frost: 5px; --dim: 0.72; }
+  .glass-panel { background: var(--glass-fill-panel); --frost: 10px; --dim: 0.8; }
+  /* The lens has to keep what is under it sharp, so it bends without frosting. */
+  .glass-lens { background: var(--glass-lens-clear); box-shadow: var(--glass-lens-body); --frost: 0px; --dim: 1.12; }
+
+  /* The rim: a hairline lit from the upper left, with a weaker catch where the light leaves on the far side. */
+  .glass-pane::before, .glass::before, .glass-rim::before {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+    background: linear-gradient(var(--rim-angle, 150deg), var(--rim-lit), var(--rim-dim) 34%, var(--rim-dim) 64%, var(--rim-far));
+    mask: linear-gradient(black 0 0) content-box exclude, linear-gradient(black 0 0);
+  }
+  .glass-lens::before { --rim-lit: var(--rim-lens); }
+  /* Light gathers in the glass where it is touched. lib/touch-light.ts says where. */
+  .glass-pane::after, .glass::after {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+    background: radial-gradient(circle 5.5rem at var(--tx, 50%) var(--ty, 50%), var(--glass-touch), transparent);
+    transition: opacity 420ms var(--ease-standard);
+  }
+  :active > .glass-pane::after, .glass:active::after { opacity: 1; transition-duration: 90ms; }
+  .glass-panel::after, .glass-lens::after { display: none; }
+
+  /* The same look for controls that sit on the page itself, where there is nothing behind them to bend. */
+  .glass { position: relative; isolation: isolate; background: var(--glass-tint); box-shadow: var(--glass-body); }
+  @media (hover: hover) and (pointer: fine) {
+    .glass:is(button, a):hover { background: var(--glass-tint-hover); }
+    :is(button, a):hover > .glass-button { background: var(--glass-fill-hover); }
+  }
+  .glass[data-on='true'], .glass[aria-pressed='true'], .glass[aria-checked='true'], .glass-pane.glass-on { background: var(--accent); color: var(--accent-foreground); box-shadow: var(--glass-amber-body); --rim-lit: var(--rim-amber); --rim-far: var(--rim-amber-far); }
+
+  /* A row of choices with one lens in it (components/glass/liquid.tsx). */
+  .liquid { border-radius: 9999px; }
+  .liquid-bed { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+  .liquid-rest, .liquid-lens { position: absolute; top: 0; left: 0; border-radius: 9999px; pointer-events: none; }
+  .liquid-rest { background: var(--glass-lens); box-shadow: var(--glass-lens-body); }
+  .liquid-lens { z-index: 2; isolation: isolate; box-shadow: var(--shadow-lens); }
+  .liquid [data-liquid] { transition: color var(--duration-fast) var(--ease-standard); }
+
+  /* What scrolls under the bars fades out behind them, so their labels never fight the page. */
+  .edge-top, .edge-bottom { position: absolute; inset-inline: 0; z-index: -1; pointer-events: none; }
+  .edge-top {
+    top: 0; height: calc(var(--header) * 1.25);
+    background: linear-gradient(to bottom, color-mix(in oklab, var(--background) 88%, transparent), color-mix(in oklab, var(--background) 60%, transparent) 60%, transparent);
+    -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px);
+    mask-image: linear-gradient(to bottom, black 62%, transparent);
+  }
+  /* At the very top there is nothing to hide yet, so artwork runs to the edge of the screen. */
+  @supports (animation-timeline: scroll()) {
+    .edge-top { animation: fade linear both; animation-timeline: scroll(); animation-range: 0 9rem; }
+  }
+  .edge-bottom { bottom: 0; height: calc(var(--nav-bottom) * 0.9); background: linear-gradient(to top, color-mix(in oklab, var(--background) 72%, transparent), transparent); }
+
+  /* Clear surfaces when someone asks for them. */
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .glass-pane:not(.glass-lens) { background: var(--surface-raised); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    .glass { background: var(--surface-raised); }
+    .glass-pane, .glass { --rim-lit: var(--border-strong); --rim-dim: var(--border-strong); --rim-far: var(--border-strong); }
+  }
+  @media (prefers-reduced-motion: reduce) { .glass-pane::after, .glass::after { transition: none; } }
+}
+
+/* A menu pours out of the button that opened it. The surface moves and only what is inside it fades, so the glass is glass from the first frame. */
+@keyframes pour { from { transform: scale(0.72); } }
+@keyframes drain { to { opacity: 0; transform: scale(0.86); } }
+.glass-menu { transform-origin: var(--radix-dropdown-menu-content-transform-origin); }
+.glass-menu[data-state='open'] { animation: pour 340ms var(--ease-spring); }
+.glass-menu[data-state='open'] > * { animation: fade 160ms var(--ease-enter) backwards; }
+.glass-menu[data-state='closed'] { animation: drain 130ms var(--ease-exit) forwards; }
+@media (prefers-reduced-motion: reduce) { .glass-menu[data-state], .glass-menu[data-state] > * { animation: none; } }

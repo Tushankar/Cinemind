@@ -1,0 +1,71 @@
+/* Movement and depth shared by controls and artwork. Sources and licences are listed in components/motion/LICENSE. */
+
+/* Anything that can be pressed gives a little. */
+.press { transition-property: scale, color, background-color, border-color, opacity; transition-duration: var(--duration-fast); transition-timing-function: var(--ease-standard); }
+.press:active:not(:disabled) { scale: var(--press-scale); }
+
+/* The projector lamp in the logo warms up while the app loads. */
+@keyframes lamp { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+.beam-on { animation: lamp 1.5s ease-in-out infinite; }
+
+/* Top picks standing in depth (components/motion/stage.tsx). */
+.stage { position: relative; height: calc(var(--cover) * 1.5 + 1.5rem); transform-style: preserve-3d; perspective-origin: 50% 40%; touch-action: pan-y; cursor: grab; border-radius: var(--radius-panel); }
+.stage:active { cursor: grabbing; }
+.stage[data-lead='start'] { perspective-origin: calc(var(--cover) / 2) 40%; }
+.stage-cover { position: absolute; top: 0.75rem; left: calc(50% - var(--cover) / 2); width: var(--cover); will-change: transform; backface-visibility: hidden; }
+.stage[data-lead='start'] .stage-cover { left: 0; }
+.stage-cover > :first-child { box-shadow: var(--shadow-floating); }
+.stage-shade { position: absolute; inset: 0; border-radius: var(--radius-poster); background: var(--background); opacity: var(--shade, 0); pointer-events: none; }
+.stage-nav { display: flex; align-items: center; justify-content: center; gap: var(--space-2); }
+.stage-nav[data-lead='start'] { width: var(--stage-nav, 16.5rem); }
+
+/* Posters lean toward the pointer. */
+.tilt { perspective: 700px; }
+.tilt-face { position: relative; transition: transform 420ms var(--ease-standard); }
+.tilt-light { position: absolute; inset: 0; border-radius: var(--radius-poster); opacity: 0; pointer-events: none; background: radial-gradient(circle at var(--gx, 50%) var(--gy, 0%), var(--sheen), transparent 55%); transition: opacity var(--duration-standard) var(--ease-standard); }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .tilt-face[data-live] { transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(1.025); transition-duration: 90ms; }
+  .tilt-face[data-live] .tilt-light { opacity: 1; }
+}
+
+/* Film stills that open under the pointer (components/motion/photo-strip.tsx). */
+.strip { display: flex; flex-direction: column; gap: var(--space-2); height: 37rem; margin: 0; padding: 0; list-style: none; }
+.strip-panel { position: relative; flex: 1 1 0; min-width: 0; min-height: 3.25rem; overflow: hidden; border-radius: var(--radius-surface); background: var(--surface); transition: flex-grow 620ms var(--ease-standard); contain: layout paint; }
+.strip-panel[data-near='1'] { flex-grow: 1.15; }
+.strip-panel[data-open] { flex-grow: 7; }
+/* The still keeps the size of an open panel, so opening uncovers it instead of stretching it. */
+.strip-still { position: absolute; inset: 50% 0 auto; height: 23rem; translate: 0 -50%; }
+.strip-still::after { content: ''; position: absolute; inset: 0; background: var(--background); opacity: 0.42; transition: opacity var(--duration-considered) var(--ease-standard); }
+.strip-panel[data-open] .strip-still::after { opacity: 0; }
+.strip-open { position: absolute; inset: 0; display: flex; align-items: center; width: 100%; padding-inline: var(--space-5); border-radius: inherit; text-align: left; font-weight: 600; }
+.strip-open:focus-visible { outline-offset: -3px; }
+.strip-open > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: opacity var(--duration-fast) var(--ease-standard); }
+.strip-panel[data-open] .strip-open > span { opacity: 0; }
+.strip-body { position: absolute; inset: auto 0 0; padding: var(--space-20) var(--space-5) var(--space-5); background: linear-gradient(to top, var(--background) 8%, color-mix(in oklab, var(--background) 72%, transparent) 62%, transparent); opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-standard); }
+.strip-panel[data-open] .strip-body { opacity: 1; transition: opacity 420ms var(--ease-standard) 180ms; }
+.strip-panel[data-open] .strip-body > * { pointer-events: auto; }
+@media (min-width: 860px) {
+  .strip { flex-direction: row; height: min(33rem, 64dvh); }
+  .strip-panel { min-width: 3.5rem; min-height: 0; }
+  .strip-panel[data-near='1'] { flex-grow: 1.35; }
+  .strip-still { inset: 0 auto 0 50%; width: min(58rem, 72vw); height: auto; translate: -50%; }
+  .strip-open > span { display: none; }
+  .strip-body { right: auto; width: min(58rem, 62vw); padding: 7rem var(--space-8) var(--space-8); }
+}
+
+/* The page that is not there (components/shell/lost.tsx): the number shows only where the lamp falls. */
+@property --lx { syntax: '<percentage>'; inherits: true; initial-value: 50%; }
+@property --ly { syntax: '<percentage>'; inherits: true; initial-value: 30%; }
+@keyframes sweep { from { --lx: 34%; } to { --lx: 66%; } }
+.lamp-room:not([data-held]) { animation: sweep 4.5s ease-in-out infinite alternate; }
+.lamp-dark, .lamp-lit { grid-area: 1 / 1; font-size: clamp(9rem, 34vw, 22rem); font-weight: 600; line-height: 0.9; letter-spacing: -0.05em; user-select: none; }
+.lamp-dark { color: var(--surface); }
+.lamp-lit { width: 100%; color: var(--accent); mask-image: radial-gradient(circle clamp(9rem, 20vw, 16rem) at var(--lx) 50%, black 20%, transparent 75%); }
+.lamp-room[data-held] .lamp-lit { mask-image: radial-gradient(circle clamp(9rem, 20vw, 16rem) at var(--lx) calc(var(--ly) * 1.6), black 20%, transparent 75%); }
+
+@media (prefers-reduced-motion: reduce) {
+  .lamp-room:not([data-held]) { animation: none; }
+  .press:active { scale: 1; }
+  .beam-on { animation: none; }
+  .tilt-face, .strip-panel, .strip-body, .strip-still::after { transition: none; }
+}

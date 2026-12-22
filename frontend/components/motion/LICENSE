@@ -1,0 +1,28 @@
+Adapted from beUI (https://beui.dev): text-morph.tsx, the bookmark drop, like burst, refresh, send and lock movements in
+glyphs.tsx, tilt.tsx, confetti.ts, and in ../shell the command palette (command-palette.tsx) and the page-not-found lamp
+(lost.tsx). Its sound and translation wrappers were removed and its icons replaced with Phosphor.
+
+MIT License, Copyright (c) 2026 Saurabh Chauhan
+
+stage.tsx is adapted from the Cover Flow in Affect UI (https://affectui.com), MIT License, free tier.
+../shell/password-meter.tsx is adapted from uiarc (https://uiarc.dev), MIT License, Copyright (c) 2026 Elia Kuratli.
+orb.tsx uses the thinking-orbs package and the assistant uses the border-beam package, both MIT, by Jakub Antalik (https://libraries.dev).
+photo-strip.tsx follows the idea of the Image Accordion in Bencho (https://bencho.dev), MIT License. The code is our own.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

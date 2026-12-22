@@ -1,0 +1,47 @@
+{
+  "name": "cinemind",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "setup": "tsx scripts/setup-env.ts",
+    "db": "tsx scripts/local-db.ts",
+    "dev": "concurrently -k -n db,api,web -c gray,blue,yellow \"npm run db\" \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "dev:atlas": "concurrently -k -n api,web -c blue,yellow \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "indexes": "tsx scripts/sync-indexes.ts",
+    "seed": "tsx scripts/seed-catalogue.ts",
+    "eval": "tsx scripts/run-eval.ts",
+    "check:assistant": "tsx scripts/check-assistant.ts",
+    "bench": "tsx scripts/benchmark.ts",
+    "build": "npm run build -w backend && npm run build -w frontend",
+    "typecheck": "npm run typecheck -w backend && npm run typecheck -w frontend && tsc --noEmit -p .",
+    "lint": "eslint backend scripts e2e && npm run lint -w frontend",
+    "test": "npm test -w backend",
+    "test:e2e": "npm run build -w frontend && playwright test",
+    "check": "npm run typecheck && npm run lint && npm test && npm run build && playwright test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^24.19.5",
+    "axe-core": "^4.14.1",
+    "concurrently": "^10.1.0",
+    "eslint": "^9.39.5",
+    "mongodb-memory-server": "^12.1.0",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0"
+  },
+  "config": {
+    "mongodbMemoryServer": {
+      "version": "7.0.24"
+    }
+  }
+}

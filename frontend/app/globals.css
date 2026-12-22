@@ -1,0 +1,205 @@
+/* Hallmark v2.0.0 | scope: app | theme: custom (midnight and amber) | signature: the "what this taught" line after every reaction */
+/* critique: artwork carries the colour, chrome stays quiet, one accent */
+@import 'tailwindcss';
+@import './motion.css';
+@import './effects.css';
+@import './glass.css';
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces: midnight navy, one step apart. */
+  --background: oklch(16.5% 0.018 262);
+  --surface: oklch(20% 0.02 262);
+  --surface-raised: oklch(23.5% 0.022 262);
+  --surface-muted: oklch(26.5% 0.022 262);
+  --border: oklch(31% 0.022 262);
+  --border-subtle: oklch(26% 0.02 262);
+  --border-strong: oklch(44% 0.024 262);
+  --scrim: oklch(9% 0.02 262 / 0.5);
+
+  --foreground: oklch(95% 0.008 85);
+  --text-secondary: oklch(80% 0.012 260);
+  --text-muted: oklch(70% 0.016 260);
+
+  /* One accent. Amber marks the primary action, a choice made, and what has been learned. */
+  --accent: oklch(80% 0.125 74);
+  --accent-strong: oklch(86% 0.11 78);
+  --accent-foreground: oklch(21% 0.035 70);
+  --accent-subtle: oklch(80% 0.125 74 / 0.14);
+  --link-accent: var(--accent);
+  --control-on: var(--accent);
+
+  --success: oklch(78% 0.12 158);
+  --warning: var(--accent);
+  --danger: oklch(74% 0.13 24);
+  --info: oklch(78% 0.07 240);
+
+  /* Liked and disliked in charts. Checked for colour blindness and contrast on this background. */
+  --chart-liked: var(--accent);
+  --chart-disliked: oklch(62% 0.12 250);
+
+  --shadow-resting: 0 1px 2px oklch(0% 0 0 / 0.3);
+  --shadow-raised: 0 10px 28px -10px oklch(0% 0 0 / 0.55);
+  --shadow-floating: 0 24px 56px -14px oklch(0% 0 0 / 0.7);
+  --sheen: oklch(100% 0 0 / 0.16);
+  /* Liquid glass (app/glass.css): tint, the light on its rim, and the light inside it. */
+  --glass-fill: oklch(24% 0.022 262 / 0.4);
+  --glass-fill-hover: oklch(34% 0.024 262 / 0.46);
+  --glass-fill-bar: oklch(20% 0.022 262 / 0.54);
+  --glass-fill-panel: oklch(21% 0.022 262 / 0.68);
+  --glass-tint: oklch(100% 0 0 / 0.055);
+  --glass-tint-hover: oklch(100% 0 0 / 0.1);
+  --glass-lens: oklch(100% 0 0 / 0.13);
+  --glass-lens-clear: oklch(100% 0 0 / 0.05);
+  --glass-touch: oklch(100% 0 0 / 0.3);
+  --rim-lit: oklch(100% 0 0 / 0.42);
+  --rim-dim: oklch(100% 0 0 / 0.09);
+  --rim-far: oklch(100% 0 0 / 0.24);
+  --rim-lens: oklch(100% 0 0 / 0.8);
+  --rim-amber: oklch(86% 0.11 78 / 0.8);
+  --rim-amber-far: oklch(86% 0.11 78 / 0.45);
+  --glass-edge: oklch(100% 0 0 / 0.14);
+  --glass-well: inset 0 2px 5px -1px oklch(0% 0 0 / 0.4), 0 1px 0 oklch(100% 0 0 / 0.05);
+  --glass-body: inset 0 1px 1px oklch(100% 0 0 / 0.1), inset 0 -10px 18px -14px oklch(100% 0 0 / 0.22);
+  --glass-lens-body: inset 0 1px 1px oklch(100% 0 0 / 0.2), inset 0 -8px 14px -10px oklch(100% 0 0 / 0.3);
+  --glass-amber-body: inset 0 1px 1px oklch(100% 0 0 / 0.62), inset 0 -10px 16px -10px oklch(100% 0 0 / 0.55), inset 0 0 0 1px oklch(100% 0 0 / 0.14), 0 6px 18px -8px oklch(0% 0 0 / 0.7);
+  --shadow-bar: 0 10px 34px -8px oklch(0% 0 0 / 0.6), 0 2px 6px oklch(0% 0 0 / 0.28);
+  --shadow-lens: 0 6px 18px -4px oklch(0% 0 0 / 0.5);
+  --shadow-lit: inset 0 1px 0 oklch(100% 0 0 / 0.38), 0 1px 2px oklch(0% 0 0 / 0.45);
+
+  --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem;
+  --space-5: 1.25rem; --space-6: 1.5rem; --space-8: 2rem; --space-10: 2.5rem;
+  --space-12: 3rem; --space-16: 4rem; --space-20: 5rem; --space-24: 6rem;
+
+  --radius-poster: 0.625rem;
+  --radius-control: 0.75rem;
+  --radius-panel: 1rem;
+  --radius-surface: 1.25rem;
+  --radius-pill: 9999px;
+  /* What is pressed is a pill. What holds things is a rounded rectangle. */
+  --radius-button: 9999px;
+
+  --control-height-xs: 2rem; --control-height-sm: 2.25rem; --control-height-md: 2.75rem; --control-height-lg: 3.125rem;
+
+  /* Titles arrive in many scripts, so every script has a named system fallback. */
+  --font-body: var(--font-grotesk), 'Noto Sans Bengali', 'Nirmala UI', 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Noto Sans KR', 'Malgun Gothic',
+    'Apple SD Gothic Neo', 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Noto Naskh Arabic', 'Segoe UI', system-ui, sans-serif;
+  --font-display: var(--font-body);
+
+  --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-base: 1rem; --text-lg: 1.125rem;
+  --text-xl: 1.3125rem; --text-2xl: 1.625rem; --text-3xl: 2rem; --text-4xl: 2.625rem; --text-5xl: 3.5rem;
+  --text-field: 1rem;
+  --tracking-display: -0.022em; --tracking-body: 0em;
+  --leading-display: 1.1; --leading-body: 1.5;
+
+  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-exit: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: linear(0, 0.0213, 0.0739, 0.1443, 0.2235, 0.305, 0.3849, 0.4606, 0.5305, 0.594, 0.6508, 0.7011, 0.7452, 0.7836, 0.8168, 0.8454, 0.8699, 0.8907, 0.9084, 0.9234, 0.9361, 0.9467, 0.9557, 0.9632, 0.9694, 0.9747, 0.979, 0.9826, 0.9857, 0.9882, 0.9902, 0.992, 0.9934, 0.9946, 0.9955, 0.9963, 1);
+  --duration-instant: 80ms; --duration-fast: 140ms; --duration-standard: 200ms; --duration-considered: 320ms;
+  --duration-spring: 240ms; --duration-exit: 120ms;
+  /* Glass swells under a finger instead of sinking. */
+  --press-scale: 1.045; --press-scale-icon: 1.1;
+
+  --page: 1360px;
+  --gutter: clamp(1rem, 4vw, 2.5rem);
+  --header: calc(5rem + env(safe-area-inset-top, 0px));
+  --nav-bottom: 0px;
+}
+@media (max-width: 859px) {
+  :root { --header: calc(4rem + env(safe-area-inset-top, 0px)); --bar-gap: max(0.75rem, calc(env(safe-area-inset-bottom, 0px) - 0.375rem)); --nav-bottom: calc(4.5rem + var(--bar-gap)); --text-3xl: 1.75rem; --text-4xl: 2.125rem; --text-5xl: 2.5rem; }
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-raised: var(--surface-raised);
+  --color-muted: var(--surface-muted);
+  --color-line: var(--border);
+  --color-line-subtle: var(--border-subtle);
+  --color-line-strong: var(--border-strong);
+  --color-foreground: var(--foreground);
+  --color-secondary: var(--text-secondary);
+  --color-quiet: var(--text-muted);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-subtle: var(--accent-subtle);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --color-chart-liked: var(--chart-liked);
+  --color-chart-disliked: var(--chart-disliked);
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --radius-*: initial;
+  --radius-poster: var(--radius-poster);
+  --radius-control: var(--radius-control);
+  --radius-panel: var(--radius-panel);
+  --radius-surface: var(--radius-surface);
+  --radius-full: 9999px;
+  --font-sans: var(--font-body);
+  --breakpoint-*: initial;
+  --breakpoint-sm: 560px;
+  --breakpoint-md: 860px;
+  --breakpoint-lg: 1120px;
+  --breakpoint-xl: 1360px;
+}
+
+@layer base {
+  html, body { overflow-x: clip; }
+  /* Whatever the page scrolls to stops clear of the floating bars. */
+  html:has(.step-bar) { --nav-bottom: 5.5rem; }
+  html { scroll-padding-block: calc(var(--header) + 0.75rem) calc(var(--nav-bottom) + 0.75rem); background: var(--background); scrollbar-color: var(--border-strong) transparent; }
+  body {
+    min-height: 100dvh;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-body);
+    font-size: var(--text-base);
+    line-height: var(--leading-body);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: var(--tracking-display); line-height: 1.2; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+  p { text-wrap: pretty; }
+  button, [role='button'], select, label:has(input), summary { cursor: pointer; }
+  input, textarea, select { font-size: var(--text-field); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  ::selection { background: var(--accent); color: var(--accent-foreground); }
+}
+
+@layer components {
+  .page { width: 100%; max-width: calc(var(--page) + 2 * var(--gutter)); margin-inline: auto; padding-inline: var(--gutter); }
+  .poster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9rem, 44%), 1fr)); gap: var(--space-6) var(--space-4); }
+  @media (min-width: 860px) { .poster-grid { grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); } }
+  .field {
+    width: 100%; min-height: var(--control-height-md); padding: 0 var(--space-4);
+    border: 1px solid var(--glass-edge); border-radius: 1rem;
+    background: var(--glass-tint); box-shadow: var(--glass-well); color: var(--foreground);
+    transition: border-color var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard);
+  }
+  .field::placeholder { color: var(--text-muted); }
+  .field:hover { background-color: var(--glass-tint-hover); }
+  .field:focus { border-color: var(--accent); outline: none; }
+  textarea.field { padding-block: var(--space-3); line-height: var(--leading-body); resize: vertical; }
+  select.field { appearance: none; padding-right: var(--space-10); background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%), linear-gradient(-45deg, transparent 50%, var(--text-muted) 50%); background-position: right 1.1rem center, right 0.8rem center; background-size: 0.32rem 0.32rem; background-repeat: no-repeat; }
+  /* Controls that wrap on wide screens and scroll sideways on phones, so content starts near the top. */
+  .scroll-strip { display: flex; align-items: center; margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); overflow-x: auto; scrollbar-width: none; }
+  .scroll-strip > * { flex-shrink: 0; }
+  @media (min-width: 860px) { .scroll-strip { flex-wrap: wrap; margin-inline: 0; padding-inline: 0; overflow: visible; } }
+  .link { color: var(--foreground); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 0.2em; }
+  @media (hover: hover) { .link:hover { text-decoration-color: var(--accent); } }
+
+  /* Chips that are the main thing on the page, as large as the genre and language chips. */
+  .chips-large { --control-height-sm: 2.75rem; --space-2: 0.625rem; }
+
+  /* The card is as large as fits with its buttons above the bottom bar, so answering never needs a scroll. */
+  .deck-size { --deck-caption: 3.75rem; --deck: clamp(8.75rem, calc((100dvh - var(--deck-around, 26.25rem) - var(--deck-caption)) / 1.5), 17rem); }
+  .deck-face { height: calc(var(--deck) * 1.5 + var(--deck-caption)); }
+
+  /* Notifications clear the bottom navigation on phones. */
+  .app-toasts { margin-bottom: var(--nav-bottom); }
+}

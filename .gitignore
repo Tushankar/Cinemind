@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.next/
+out/
+coverage/
+.data/
+test-results/
+playwright-report/
+*.tsbuildinfo
+next-env.d.ts
+
+# Secrets: only *.example files are ever committed
+.env
+.env.*
+!.env.example
+
+.DS_Store
+Thumbs.db
+*.log
