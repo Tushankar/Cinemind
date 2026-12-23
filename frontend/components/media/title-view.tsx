@@ -6,6 +6,7 @@ import { Button } from '@/components/arc/button/button';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/arc/dialog/dialog';
 import { GlassPane } from '@/components/glass/pane';
 import { DownCaret, PlayIcon } from '@/components/icons';
+import { Reveal } from '@/components/motion/reveal';
 import { DislikeGlyph, LikeGlyph, SaveGlyph, SeenGlyph, WatchingGlyph } from '@/components/motion/glyphs';
 import { useTitleActions } from '@/lib/actions';
 import { ApiError } from '@/lib/api';
@@ -13,7 +14,7 @@ import { cn } from '@/lib/cn';
 import { countryName, date, inCountry, languageName, minutes, PACE, plural } from '@/lib/format';
 import { useSimilar, useTitle } from '@/lib/queries';
 import { rememberTitle } from '@/lib/session';
-import { useUserState } from '@/lib/user-state';
+import { hasSeen, useUserState } from '@/lib/user-state';
 import { EmptyShelf } from './artwork';
 import { LinkButton } from '../ui/link-button';
 import { Bone, ErrorState } from '../ui/state';
@@ -150,7 +151,7 @@ function Title({ media }: { media: MediaDetailDto }) {
 function Reactions({ media }: { media: MediaDetailDto }) {
   const state = useUserState(media);
   const a = useTitleActions();
-  const seen = state.watchStatus === 'completed' || state.watchStatus === 'rewatched';
+  const seen = hasSeen(state);
   return (
     <div className="mt-6 space-y-5">
       <Rate media={media} size="lg" />
@@ -166,7 +167,7 @@ function Reactions({ media }: { media: MediaDetailDto }) {
 }
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <section><h2 className="mb-4 text-[length:var(--text-xl)]">{title}</h2>{children}</section>;
+  return <section><Reveal><h2 className="mb-4 text-[length:var(--text-xl)]">{title}</h2>{children}</Reveal></section>;
 }
 const Fact = ({ name, children }: { name: string; children: ReactNode }) => <div><dt className="text-quiet">{name}</dt><dd className="mt-0.5">{children}</dd></div>;
 

@@ -35,6 +35,9 @@ export function forgetStates(): void {
 export const useUserState = (m: Ref): UserStateDto => useSyncExternalStore(subscribe, () => stateOf(m), () => m.user ?? NONE);
 export const usePassed = (id: string): boolean => useSyncExternalStore(subscribe, () => passed.has(id), () => false);
 
+/** Watched to the end, once or more. Watching now, or stopped halfway, is not seen. */
+export const hasSeen = (s: UserStateDto) => s.watchStatus === 'completed' || s.watchStatus === 'rewatched';
+
 const answered = (s: UserStateDto) => s.watchStatus !== null || s.rating !== null || s.reaction !== null;
 /** Long enough to see the tap land, short enough that a suggestion never lingers once it has been answered. */
 const LEAVE_AFTER_MS = 1_100;

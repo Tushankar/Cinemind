@@ -83,7 +83,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <OfflineIcon aria-hidden size={17} /> You are offline. Reactions cannot be saved until you reconnect.
         </p>
       )}
-      <main id="main" tabIndex={-1} className={cn('outline-none', fullHeight ? '' : 'min-h-[calc(100dvh-var(--header))]')}>{children}</main>
+      <main id="main" tabIndex={-1} className={cn('outline-none', fullHeight ? '' : 'min-h-[calc(100dvh-var(--header))]')}><div key={path} className={cn('page-in', fullHeight && 'h-full')}>{children}</div></main>
       {!fullHeight && <Attribution />}
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 px-3 pb-(--bar-gap) md:hidden">
         <div aria-hidden className="edge-bottom" />

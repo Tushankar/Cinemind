@@ -436,7 +436,8 @@ api.get('/history', async (req, res) => {
   const q = parse(z.object({ status: z.enum(['completed', 'in_progress', 'abandoned', 'rewatched']).optional(), rated: bool.optional(), page, limit: limit(24) }), req.query);
   const filter = {
     userId,
-    ...(q.status && { status: q.status }),
+    // Seen again is still finished.
+    ...(q.status && { status: q.status === 'completed' ? { $in: ['completed', 'rewatched'] } : q.status }),
     // Opinions include "not for me". The watched list holds only what was watched.
     ...(q.rated ? { $or: [{ latestRating: { $ne: null } }, { latestReaction: { $ne: null } }] } : WATCHED),
   } as QueryFilter<WatchHistoryDoc>;

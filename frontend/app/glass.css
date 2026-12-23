@@ -34,8 +34,9 @@
   /* The same look for controls that sit on the page itself, where there is nothing behind them to bend. */
   .glass { position: relative; isolation: isolate; background: var(--glass-tint); box-shadow: var(--glass-body); }
   @media (hover: hover) and (pointer: fine) {
-    .glass:is(button, a):hover { background: var(--glass-tint-hover); }
-    :is(button, a):hover > .glass-button { background: var(--glass-fill-hover); }
+    /* A choice that is made stays amber under the pointer. Its dark label would vanish on plain glass. */
+    .glass:is(button, a):hover:not([data-on='true'], [aria-pressed='true'], [aria-checked='true']) { background: var(--glass-tint-hover); }
+    :is(button, a):hover > .glass-button:not(.glass-on) { background: var(--glass-fill-hover); }
   }
   .glass[data-on='true'], .glass[aria-pressed='true'], .glass[aria-checked='true'], .glass-pane.glass-on { background: var(--accent); color: var(--accent-foreground); box-shadow: var(--glass-amber-body); --rim-lit: var(--rim-amber); --rim-far: var(--rim-amber-far); }
 

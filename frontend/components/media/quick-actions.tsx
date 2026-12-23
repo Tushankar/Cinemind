@@ -12,7 +12,7 @@ import { GlassPane } from '@/components/glass/pane';
 import { cn } from '@/lib/cn';
 import { languageName } from '@/lib/format';
 import { useEditProfile, useProfile } from '@/lib/queries';
-import { useUserState } from '@/lib/user-state';
+import { hasSeen, useUserState } from '@/lib/user-state';
 import { Poster } from './poster';
 import { Rate } from './rate';
 
@@ -78,6 +78,7 @@ function QuickPanel({ media, options, close }: { media: MediaCardDto; options: O
   const state = useUserState(media);
   const actions = useTitleActions();
   const pass = usePassWithOffer();
+  const seen = hasSeen(state);
   return (
     <div className="grid gap-6 pb-2">
       <div className="flex gap-4">
@@ -92,7 +93,7 @@ function QuickPanel({ media, options, close }: { media: MediaCardDto; options: O
         <Choice on={state.reaction === 'like'} glyph={LikeGlyph} label="Liked it" onClick={() => void actions.react(media, 'like')} />
         <Choice on={state.reaction === 'dislike'} glyph={DislikeGlyph} label="Not for me" onClick={() => void actions.react(media, 'dislike')} />
         <Choice on={state.inWatchlist} glyph={SaveGlyph} label={state.inWatchlist ? 'Saved' : 'Save for later'} onClick={() => void actions.save(media, !state.inWatchlist, options.suggested ? 'for_you' : 'manual')} />
-        <Choice on={state.watchStatus === 'completed' || state.watchStatus === 'rewatched'} glyph={SeenGlyph} label={state.watchStatus ? 'Watched' : 'Mark as watched'} onClick={() => void (state.watchStatus ? actions.forget(media) : actions.watched(media))} />
+        <Choice on={seen} glyph={SeenGlyph} label={seen ? 'Watched' : 'Mark as watched'} onClick={() => void (seen ? actions.forget(media) : actions.watched(media))} />
       </div>
       {options.suggested && (
         <fieldset className="border-t border-line pt-5">

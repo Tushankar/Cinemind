@@ -2,13 +2,14 @@
 import Link from 'next/link';
 import { useState, ViewTransition, type ReactNode } from 'react';
 import type { MediaCardDto } from '@shared/contracts';
-import { MoreIcon, RatingIcon, SaveIcon } from '@/components/icons';
-import { DislikeGlyph, LikeGlyph, SaveGlyph } from '@/components/motion/glyphs';
+import { MoreIcon, RatingIcon, SaveIcon, SeenIcon, PlayIcon } from '@/components/icons';
+import { DislikeGlyph, LikeGlyph, SaveGlyph, SeenGlyph } from '@/components/motion/glyphs';
 import { Tilt } from '@/components/motion/tilt';
+import { useReveal } from '@/hooks/use-reveal';
 import { useTitleActions } from '@/lib/actions';
 import { cn } from '@/lib/cn';
 import { languageName, titleHref } from '@/lib/format';
-import { useUserState } from '@/lib/user-state';
+import { hasSeen, useUserState } from '@/lib/user-state';
 import { Poster } from './poster';
 import { useQuickActions } from './quick-actions';
 
@@ -30,13 +31,16 @@ export const facts = (m: Pick<MediaCardDto, 'year' | 'language' | 'mediaType'>) 
 
 export function MediaCard({ media, priority = false, sizes, index = 0, suggested = false, compact = false, beside, children }: MediaCardProps) {
   const state = useUserState(media);
+  const seen = hasSeen(state);
+  const watching = state.watchStatus === 'in_progress';
+  const card = useReveal<HTMLElement>();
   const actions = useTitleActions();
   const openQuick = useQuickActions();
   // Named only once chosen: the same title may sit in two rows, and two elements may not share a transition name.
   const [chosen, setChosen] = useState(false);
   const poster = <Poster title={media.title} path={media.posterPath} mediaType={media.mediaType} priority={priority} {...(sizes && { sizes })} />;
   return (
-    <article className={cn('rise group relative min-w-0', beside && 'grid grid-cols-[7.5rem_minmax(0,1fr)] items-start gap-x-4')} style={{ '--i': Math.min(index, 8) } as React.CSSProperties}>
+    <article ref={card} className={cn('reveal group relative min-w-0', beside && 'grid grid-cols-[7.5rem_minmax(0,1fr)] items-start gap-x-4')} style={{ '--i': Math.min(index, 8) } as React.CSSProperties}>
       <div className="relative">
         <Tilt>
         <Link
@@ -51,8 +55,8 @@ export function MediaCard({ media, priority = false, sizes, index = 0, suggested
           {chosen ? <ViewTransition name={`poster-${media.id}`}>{poster}</ViewTransition> : poster}
         </Link>
         </Tilt>
-        {(state.rating !== null || state.inWatchlist) && (
-          <div className="pointer-events-none absolute top-2 left-2 flex gap-1.5">
+        {(state.rating !== null || state.inWatchlist || seen || watching) && (
+          <div className="pointer-events-none absolute inset-x-2 top-2 flex flex-wrap gap-1.5">
             {state.rating !== null && (
               <span className="flex items-center gap-1 rounded-full bg-background px-2 py-0.5 text-[length:var(--text-xs)] font-semibold text-accent">
                 <RatingIcon aria-hidden size={13} weight="fill" />
@@ -66,12 +70,20 @@ export function MediaCard({ media, priority = false, sizes, index = 0, suggested
                 <span className="sr-only">In your watchlist</span>
               </span>
             )}
+            {(seen || watching) && (
+              <span className="badge-in flex min-h-6 items-center gap-1 rounded-full bg-background px-2 text-[length:var(--text-xs)] font-semibold text-foreground">
+                {seen ? <SeenIcon aria-hidden size={15} weight="fill" className="text-accent" /> : <PlayIcon aria-hidden size={14} weight="fill" className="text-accent" />}
+                {/* A rating already says it was seen, so there the eye is enough. */}
+                <span className={cn(seen && (state.rating !== null || compact) && 'sr-only')}>{seen ? 'Watched' : 'Watching'}</span>
+              </span>
+            )}
           </div>
         )}
         {!compact && <div className="absolute inset-x-2 bottom-2 hidden translate-y-1 justify-between isolate rounded-full p-1 opacity-0 transition-[opacity,transform] duration-150 group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:translate-y-0 group-hover:opacity-100 motion-reduce:transform-none [@media(hover:hover)]:flex"><span aria-hidden className="glass-pane glass-panel" />
           <CardButton label={`Like ${media.title}`} on={state.reaction === 'like'} onClick={() => void actions.react(media, 'like')}><LikeGlyph on={state.reaction === 'like'} /></CardButton>
           <CardButton label={`Not for me: ${media.title}`} on={state.reaction === 'dislike'} onClick={() => void actions.react(media, 'dislike')}><DislikeGlyph on={state.reaction === 'dislike'} /></CardButton>
           <CardButton label={`${state.inWatchlist ? 'Remove' : 'Save'} ${media.title}`} on={state.inWatchlist} onClick={() => void actions.save(media, !state.inWatchlist, suggested ? 'for_you' : 'manual')}><SaveGlyph on={state.inWatchlist} /></CardButton>
+          {!beside && <CardButton label={seen ? `Remove ${media.title} from watched` : `Mark ${media.title} as watched`} on={seen} onClick={() => void (seen ? actions.forget(media) : actions.watched(media))}><SeenGlyph on={seen} /></CardButton>}
           <CardButton label={`Rate ${media.title} and more`} onClick={() => openQuick(media, { suggested })}><MoreIcon size={20} weight="bold" /></CardButton>
         </div>}
       </div>

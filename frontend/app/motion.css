@@ -2,6 +2,8 @@
    https://transitions.dev  Durations and easings are mapped to this app's tokens. */
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 /* Glass sees nothing behind it while it is fading, so it arrives by moving alone. */
+@keyframes reveal { from { opacity: 0; transform: translateY(28px) scale(0.975); } }
+@keyframes page-in { from { opacity: 0; transform: translateY(18px); } }
 @keyframes rise-solid { from { transform: translateY(28px) scale(0.96); } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes shimmer { 50% { opacity: 0.55; } }
@@ -14,6 +16,15 @@
 
 /* Entrances let go once they are over. One that kept holding opacity would cut any glass inside it off from the page behind. */
 .rise { animation: rise var(--duration-considered) var(--ease-enter) backwards; animation-delay: calc(var(--i, 0) * 35ms); }
+/* Waits, unseen, until hooks/use-reveal.ts marks it as scrolled to. */
+.reveal { animation: reveal 620ms var(--ease-enter) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+.reveal:not([data-seen]) { animation-play-state: paused; }
+/* Focus must never land on something still waiting to appear. */
+.reveal:not([data-seen]):focus-within { animation: none; }
+@keyframes badge-in { from { transform: scale(0.4); opacity: 0; } }
+.badge-in { animation: badge-in 340ms var(--ease-spring) backwards; }
+/* Every page arrives the same way (components/shell/shell.tsx). */
+.page-in { animation: page-in 440ms var(--ease-enter) backwards; }
 .rise-solid { animation: rise-solid 520ms var(--ease-spring) backwards; animation-delay: calc(var(--i, 0) * 35ms); }
 .fade { animation: fade var(--duration-standard) var(--ease-enter) backwards; }
 .shimmer { animation: shimmer 1.6s ease-in-out infinite; }
@@ -32,7 +43,7 @@
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 180ms; }
 
 @media (prefers-reduced-motion: reduce) {
-  .rise, .rise-solid, .fade, .shimmer, .bar-in, .bar-up, .drift, .success-check, .think > * { animation: none; }
+  .rise, .reveal, .badge-in, .page-in, .rise-solid, .fade, .shimmer, .bar-in, .bar-up, .drift, .success-check, .think > * { animation: none; }
   .success-check path { animation: none; stroke-dashoffset: 0; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
 }

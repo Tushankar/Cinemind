@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { MediaCardDto } from '@shared/contracts';
 import { LeftCaret, RightCaret } from '@/components/icons';
+import { useReveal } from '@/hooks/use-reveal';
 import { cn } from '@/lib/cn';
 import { MediaCard } from './media-card';
 
@@ -10,6 +11,7 @@ export function Row({ title, description, children, className }: { title: ReactN
   const track = useRef<HTMLUListElement>(null);
   const [edge, setEdge] = useState({ start: true, end: false });
   const id = useId();
+  const heading = useReveal<HTMLDivElement>();
   const measure = useCallback(() => {
     const el = track.current;
     if (el) setEdge({ start: el.scrollLeft < 8, end: el.scrollLeft + el.clientWidth > el.scrollWidth - 8 });
@@ -24,7 +26,7 @@ export function Row({ title, description, children, className }: { title: ReactN
   const move = (by: number) => track.current?.scrollBy({ left: by * track.current.clientWidth * 0.85, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   return (
     <section aria-labelledby={id} className={cn('py-6', className)}>
-      <div className="page flex items-end justify-between gap-6">
+      <div ref={heading} className="reveal page flex items-end justify-between gap-6">
         <div className="min-w-0">
           <h2 id={id} className="text-[length:var(--text-xl)]">{title}</h2>
           {description && <p className="mt-1 text-[length:var(--text-sm)] text-quiet">{description}</p>}

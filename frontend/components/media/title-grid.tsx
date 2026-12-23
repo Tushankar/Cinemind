@@ -1,4 +1,5 @@
 'use client';
+import { AnimatePresence, motion } from 'motion/react';
 import type { ReactNode } from 'react';
 import type { MediaCardDto } from '@shared/contracts';
 import { Button } from '@/components/arc/button/button';
@@ -24,10 +25,17 @@ export function TitleGrid<T>({ pages, media, note, empty }: { pages: Pages<T>; m
   return (
     <div aria-busy={pages.isPlaceholderData} className={`transition-opacity duration-200 ${pages.isPlaceholderData ? 'opacity-50' : ''}`}>
       <ul className="poster-grid list-none">
+        {/* A title taken out of the list leaves, and the rest close the gap. */}
+        <AnimatePresence initial={false} mode="popLayout">
         {data.items.map((x, i) => {
           const m = media(x);
-          return <li key={m.id} className="min-w-0"><MediaCard media={m} index={i % 12} priority={i < 6}>{note?.(x)}</MediaCard></li>;
+          return (
+            <motion.li key={m.id} layout="position" exit={{ opacity: 0, scale: 0.92 }} transition={{ type: 'spring', visualDuration: 0.3, bounce: 0 }} className="min-w-0">
+              <MediaCard media={m} index={i % 6} priority={i < 6}>{note?.(x)}</MediaCard>
+            </motion.li>
+          );
         })}
+        </AnimatePresence>
       </ul>
       {pages.hasNextPage && (
         <div className="grid justify-items-center gap-3 pt-10">
